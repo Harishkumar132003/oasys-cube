@@ -1,0 +1,125 @@
+cubes:
+  - name: claim_case_emails
+    sql_table: public.claim_case_emails
+    data_source: default
+
+    joins: []
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: ai_approved_breakdown
+        sql: ai_approved_breakdown
+        type: string
+
+      - name: ai_denial_reason
+        sql: ai_denial_reason
+        type: string
+
+      - name: ai_documents_list
+        sql: ai_documents_list
+        type: string
+
+      - name: ai_documents_requested
+        sql: ai_documents_requested
+        type: string
+
+      - name: ai_query_details
+        sql: ai_query_details
+        type: string
+
+      - name: ai_suggested_amount
+        sql: ai_suggested_amount
+        type: string
+
+      - name: ai_suggested_claim_number
+        sql: ai_suggested_claim_number
+        type: string
+
+      - name: ai_suggested_status
+        sql: ai_suggested_status
+        type: string
+
+      - name: ai_summary
+        sql: ai_summary
+        type: string
+
+      - name: body
+        sql: body
+        type: string
+
+      - name: claim_case_id
+        sql: claim_case_id
+        type: string
+
+      - name: direction
+        sql: direction
+        type: string
+
+      - name: email_type
+        sql: email_type
+        type: string
+
+      - name: form_values
+        sql: form_values
+        type: string
+
+      - name: from_email
+        sql: from_email
+        type: string
+
+      - name: is_read
+        sql: is_read
+        type: boolean
+
+      - name: message_id
+        sql: message_id
+        type: string
+
+      - name: provider_read
+        sql: provider_read
+        type: boolean
+
+      - name: subject
+        sql: subject
+        type: string
+
+      - name: thread_id
+        sql: thread_id
+        type: string
+
+      - name: to_email
+        sql: to_email
+        type: string
+
+      - name: validated_by
+        sql: validated_by
+        type: string
+
+      - name: validation_status
+        sql: validation_status
+        type: string
+
+      - name: created_at
+        sql: created_at
+        type: time
+
+      - name: email_date
+        sql: email_date
+        type: time
+
+      - name: validated_at
+        sql: validated_at
+        type: time
+
+    measures:
+      - name: count
+        type: count
+
+    pre_aggregations:
+      # Pre-aggregation definitions go here.
+      # Learn more in the documentation: https://cube.dev/docs/caching/pre-aggregations/getting-started
+

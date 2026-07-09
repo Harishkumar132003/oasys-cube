@@ -1,0 +1,16 @@
+services:
+  cube:
+    image: cubejs/cube:latest
+    ports:
+      - 4000:4000
+      - 15432:15432
+    environment:
+      - CUBEJS_DEV_MODE=true
+    volumes:
+      - .:/cube/conf
+    networks:
+      - shared-app-network
+
+networks:
+  shared-app-network:
+    external: true
