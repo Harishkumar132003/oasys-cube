@@ -5,47 +5,56 @@
 # scoping it to a tenant.
 cubes:
   - name: hospitals
+    title: Hospitals
     sql_table: public.hospitals
     description: The tenant hospital that owns cases, pre-auths, claims and settlements.
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: string
         primary_key: true
         description: Primary key of the hospital (uuid).
 
       - name: name
+        title: Name
         sql: name
         type: string
         description: Hospital name.
 
       - name: address
+        title: Address
         sql: address
         type: string
         description: Hospital address.
 
       - name: rohini_id
+        title: Rohini ID
         sql: rohini_id
         type: string
         description: ROHINI registration id (unique hospital identifier in insurance networks).
 
       - name: email
+        title: Email
         sql: email
         type: string
         description: Hospital contact / mailbox email.
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the hospital record was created.
 
       - name: updated_at
+        title: Updated At
         sql: updated_at
         type: time
         description: When the hospital record was last updated.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of hospitals (tenants).

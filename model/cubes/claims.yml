@@ -14,6 +14,7 @@
 # DENIED) which the controllers prefix before writing this column.
 cubes:
   - name: claims
+    title: Claims
     sql_table: public.claims
     description: >
       Claims raised to insurers/TPAs after treatment (the CLAIM stage). Exactly
@@ -30,32 +31,38 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: number
         primary_key: true
         description: Primary key of the claim row (bigint, auto-increment).
 
       - name: hospitalization_id
+        title: Hospitalization ID
         sql: hospitalization_id
         type: string
         description: FK to hospitalization.id — the case this claim belongs to (unique; one claim per case).
 
       - name: hospital_id
+        title: Hospital ID
         sql: hospital_id
         type: string
         description: FK to hospitals.id — the tenant hospital (denormalized from the case).
 
       - name: uhid
+        title: UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier (denormalized from the case).
 
       - name: claim_number
+        title: Claim Number
         sql: claim_number
         type: string
         description: The claim number assigned to this case.
 
-      - name: status
+      - name: claim_status
+        title: Claim Status
         sql: status
         type: string
         description: >
@@ -69,6 +76,7 @@ cubes:
           classified).
 
       - name: submitted_at
+        title: Submitted At
         sql: submitted_at
         type: time
         description: >
@@ -78,6 +86,7 @@ cubes:
           an explicit [from, to]) and a granularity (day/week/month/quarter/year).
 
       - name: processed_at
+        title: Processed At
         sql: processed_at
         type: time
         description: >
@@ -85,6 +94,7 @@ cubes:
           claim is still open/awaiting a decision.
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the claim row was created.
@@ -93,39 +103,46 @@ cubes:
     # Ref: https://docs.cube.dev/docs/data-modeling/segments
     segments:
       # --- Status: awaiting the insurer (in-flight) -------------------------
-      - name: submitted
+      - name: claims_in_submitted_status
+        title: Claims In Submitted Status
         sql: "{CUBE}.status = 'CLAIM_SUBMITTED'"
         description: Claims submitted to the insurer/TPA, awaiting a decision.
 
-      - name: adr_submitted
+      - name: claims_in_adr_submitted_status
+        title: Claims In ADR Submitted Status
         sql: "{CUBE}.status = 'CLAIM_ADR_SUBMITTED'"
         description: >
           ADR reply submitted — the hospital has responded to the insurer's
           additional-document / more-info request and is awaiting a decision.
 
-      - name: reconsideration
+      - name: claims_in_reconsideration_status
+        title: Claims In Reconsideration Status
         sql: "{CUBE}.status = 'CLAIM_RECONSIDER'"
         description: Claims in the reconsideration flow after a denial.
 
-      - name: pending
+      - name: claims_waiting_for_insurer_decision
+        title: Claims Waiting for Insurer Decision
         sql: "{CUBE}.status IN ('CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER')"
         description: >
           Awaiting insurer response — submitted, ADR reply, or reconsideration
           but not yet decided.
 
       # --- Status: action needed by the hospital ----------------------------
-      - name: adr_query
+      - name: claims_need_additional_documents_submission
+        title: Claims Need Additional Documents Submission
         sql: "{CUBE}.status = 'CLAIM_ADR_NMI'"
         description: >
           Insurer raised an ADR / query (Need More Information) — the hospital
           must supply additional documents/details before it can proceed.
 
-      - name: action_needed
+      - name: claims_need_hospital_action
+        title: Claims Need Hospital Action
         sql: "{CUBE}.status IN ('CLAIM_ADR_NMI', 'CLAIM_DENIED')"
         description: Needs hospital action — an open query or a denial to respond to.
 
       # --- Status: rejection -------------------------------------------------
-      - name: denied
+      - name: denied_claims
+        title: Denied Claims
         sql: "{CUBE}.status = 'CLAIM_DENIED'"
         description: Denied claims.
 
@@ -134,72 +151,88 @@ cubes:
       # To find claims of cancelled cases, filter via the hospitalization join.
 
       # --- Approval degree (amount-based) -----------------------------------
-      - name: fully_approved
+      - name: fully_approved_claims
+        title: Fully Approved Claims
         sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount >= {CUBE}.claimed_amount"
         description: Approved amount covers the full claimed amount (approved >= claimed).
 
-      - name: partially_approved
+      - name: claims_with_partially_approved_amount
+        title: Claims With Partially Approved Amount
         sql: "{CUBE}.approved_amount > 0 AND {CUBE}.approved_amount < {CUBE}.claimed_amount"
         description: Approved for some money but less than claimed (0 < approved < claimed).
 
-      - name: approved_any
+      - name: claims_with_approved_amount
+        title: Claims With Approved Amount
         sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount > 0"
         description: Any approval — a non-zero approved amount on record, regardless of status.
 
-      - name: awaiting_approval_amount
+      - name: claims_without_approved_amount
+        title: Claims Without Approved Amount
         sql: "{CUBE}.approved_amount IS NULL"
         description: No approved amount recorded yet.
 
       # --- Processing & value -----------------------------------------------
-      - name: processed
+      - name: processed_claims
+        title: Processed Claims
         sql: "{CUBE}.processed_at IS NOT NULL"
         description: Claims that have been decided (processed_at is set).
 
-      - name: open
+      - name: not_processed_claims
+        title: Not Processed Claims
         sql: "{CUBE}.processed_at IS NULL"
         description: Claims not yet decided (processed_at is null).
 
-      - name: high_value
+      - name: claims_with_more_rasied_amount
+        title: Claims With More Raised Amount
         sql: "{CUBE}.claimed_amount >= 100000"
         description: Big-ticket claims (claimed amount >= INR 1,00,000).
 
       # --- Time-based (relative, on submitted_at) ---------------------------
       # Convenience shortcuts for common relative ranges. For arbitrary/explicit
       # ranges, prefer the submitted_at timeDimension with a dateRange instead.
-      - name: today
+      - name: claims_submitted_today
+        title: Claims Submitted Today
         sql: "{CUBE}.submitted_at >= date_trunc('day', now())"
         description: Claims submitted today.
 
-      - name: this_week
+      - name: claims_submitted_this_week
+        title: Claims Submitted This Week
         sql: "{CUBE}.submitted_at >= date_trunc('week', now())"
         description: Claims submitted since the start of the current week (Mon).
 
-      - name: this_month
+      - name: claims_submitted_this_month
+        title: Claims Submitted This Month
         sql: "{CUBE}.submitted_at >= date_trunc('month', now())"
         description: Claims submitted since the start of the current month.
 
-      - name: this_year
+      - name: claims_submitted_this_year
+        title: Claims Submitted This Year
         sql: "{CUBE}.submitted_at >= date_trunc('year', now())"
         description: Claims submitted since the start of the current year (year to date).
 
-      - name: last_7_days
+      - name: claims_submitted_last_7_days
+        title: Claims Submitted Last 7 Days
         sql: "{CUBE}.submitted_at >= now() - interval '7 days'"
         description: Claims submitted in the last 7 days.
 
-      - name: last_30_days
+      - name: claims_submitted_last_30_days
+        title: Claims Submitted Last 30 Days
         sql: "{CUBE}.submitted_at >= now() - interval '30 days'"
         description: Claims submitted in the last 30 days.
 
-      - name: last_90_days
+      - name: claims_submitted_last_90_days
+        title: Claims Submitted Last 90 Days
         sql: "{CUBE}.submitted_at >= now() - interval '90 days'"
         description: Claims submitted in the last 90 days.
 
     measures:
-      - name: count
+      - name: total_claim_raised_count
+        title: Total Claim Raised Count
         type: count
         description: Number of claims.
 
-      - name: conversion_count
+      - name: preauth_count_that_converted_to_claims
+        title: Preauth Count That Converted To Claims
         type: count
         description: >
           Number of PRE-AUTHS CONVERTED INTO CLAIMS. A claim is raised only after
@@ -209,63 +242,74 @@ cubes:
           pre_auth approval segments). For a time window, filter on submitted_at
           or created_at — the conversion happens when the claim is raised.
 
-      - name: approved_count
+      - name: claims_approved_count
+        title: Claims Approved Count
         type: count
         filters:
           - sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount > 0"
         description: Number of claims with a non-zero approved amount on record.
 
-      - name: pending_count
+      - name: claims_need_insurer_side_action_count
+        title: Claims Need Insurer Side Action Count
         type: count
         filters:
           - sql: "{CUBE}.status IN ('CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER')"
         description: Number of claims awaiting an insurer decision.
 
-      - name: denied_count
+      - name: denied_claims_count
+        title: Denied Claims Count
         type: count
         filters:
           - sql: "{CUBE}.status = 'CLAIM_DENIED'"
         description: Number of denied claims.
 
-      - name: processed_count
+      - name: processed_claims_count
+        title: Processed Claims Count
         type: count
         filters:
           - sql: "{CUBE}.processed_at IS NOT NULL"
         description: Number of claims that have been decided.
 
-      - name: total_claimed_amount
+      - name: total_claim_raised_amount
+        title: Total Claim Raised Amount
         sql: claimed_amount
         type: sum
         description: Total claimed amount across claims, in INR.
 
-      - name: total_approved_amount
+      - name: total_claim_approved_amount
+        title: Total Claim Approved Amount
         sql: approved_amount
         type: sum
         description: Total approved amount across claims, in INR.
 
-      - name: avg_claimed_amount
+      - name: avg_claim_raised_amount
+        title: Avg Claim Raised Amount
         sql: claimed_amount
         type: avg
         description: Average claimed amount per claim, in INR.
 
-      - name: avg_approved_amount
+      - name: avg_claim_approved_amount
+        title: Avg Claim Approved Amount
         sql: approved_amount
         type: avg
         description: Average approved amount per claim, in INR.
 
-      - name: max_claimed_amount
+      - name: max_claim_raised_amount
+        title: Max Claim Raised Amount
         sql: claimed_amount
         type: max
         description: Highest single claimed amount on any one claim, in INR (use for "highest/largest single claim").
 
-      - name: max_approved_amount
+      - name: max_claim_approved_amount
+        title: Max Claim Approved Amount
         sql: approved_amount
         type: max
         description: Highest single approved amount on any one claim, in INR.
 
-      - name: total_disallowed_amount
+      - name: total_unapproved_claim_amount
+        title: Total Unapproved Claim Amount
         sql: "({CUBE}.claimed_amount - {CUBE}.approved_amount)"
         type: sum
         filters:
           - sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.claimed_amount > {CUBE}.approved_amount"
-        description: Total disallowed gap (claimed minus approved) across short-paid claims, in INR.
+        description: Total unapproved gap (claimed minus approved) across short-paid claims, in INR.

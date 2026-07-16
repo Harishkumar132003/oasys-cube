@@ -6,6 +6,7 @@
 # in settlement_item. Use for batch-level totals and payment questions.
 cubes:
   - name: settlement_batch
+    title: Settlement Batch
     sql_table: public.settlement_batch
     description: >
       Settlement batches (remittance advices) from insurers/TPAs — total amount
@@ -22,73 +23,88 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: string
         primary_key: true
         description: Primary key of the settlement batch (uuid).
 
       - name: hospital_id
+        title: Hospital ID
         sql: hospital_id
         type: string
         description: FK to hospitals.id — the tenant hospital.
 
       - name: policy_provider_id
+        title: Policy Provider ID
         sql: policy_provider_id
         type: string
         description: FK to policy_provider_configs.id — the paying insurer/TPA.
 
       - name: tpa_insurer
+        title: TPA Insurer
         sql: tpa_insurer
         type: string
         description: Insurer/TPA name as printed on the remittance (mirrors the selected provider).
 
       - name: payment_mode
+        title: Payment Mode
         sql: payment_mode
         type: string
         description: Payment mode (e.g. NEFT, RTGS, cheque).
 
       - name: utr_number
+        title: Utr Number
         sql: utr_number
         type: string
         description: Bank UTR / transaction reference for the payment.
 
       - name: settlement_number
+        title: Settlement Number
         sql: settlement_number
         type: string
         description: Settlement / remittance advice number.
 
       - name: settlement_date
+        title: Settlement Date
         sql: settlement_date
         type: time
         description: Date of the settlement — the primary event time for "settled in <period>".
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the batch was uploaded.
 
     segments:
       - name: this_month
+        title: This Month
         sql: "{CUBE}.settlement_date >= date_trunc('month', now())"
         description: Settlements dated in the current month.
       - name: this_year
+        title: This Year
         sql: "{CUBE}.settlement_date >= date_trunc('year', now())"
         description: Settlements dated in the current year.
       - name: last_30_days
+        title: Last 30 Days
         sql: "{CUBE}.settlement_date >= now() - interval '30 days'"
         description: Settlements dated in the last 30 days.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of settlement batches.
 
       - name: total_settlement_amount
+        title: Total Settlement Amount
         sql: total_settlement_amount
         type: sum
         description: Total amount settled across batches, in INR.
 
       - name: avg_settlement_amount
+        title: Avg Settlement Amount
         sql: total_settlement_amount
         type: avg
         description: Average settlement amount per batch, in INR.

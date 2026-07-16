@@ -9,6 +9,7 @@
 # but are omitted here — they aren't useful for analytics.
 cubes:
   - name: patient_personal_detail
+    title: Patient Personal Detail
     sql_table: public.patient_personal_detail
     description: >
       Patient demographic & policy details captured on the pre-auth form — one per
@@ -22,72 +23,86 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: number
         primary_key: true
         description: Primary key of the patient-detail row (bigint).
 
       - name: hospitalization_id
+        title: Hospitalization ID
         sql: hospitalization_id
         type: string
         description: FK to hospitalization.id — the case this patient belongs to.
 
       - name: uhid
+        title: UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier.
 
       - name: patient_name
+        title: Patient Name
         sql: patient_name
         type: string
         description: Patient's full name (use for name lookups).
 
       - name: gender
+        title: Gender
         sql: gender
         type: string
         description: Patient gender (e.g. Male, Female). May be blank if not captured.
 
       - name: age_years
+        title: Age Years
         sql: age_years
         type: number
         description: Patient age in years.
 
       - name: date_of_birth
+        title: Date Of Birth
         sql: date_of_birth
         type: time
         description: Patient date of birth.
 
       - name: occupation
+        title: Occupation
         sql: occupation
         type: string
         description: Patient occupation.
 
       - name: corporate_name
+        title: Corporate Name
         sql: corporate_name
         type: string
         description: Corporate/employer tie-up name (set for corporate policies).
 
       - name: policy_number
+        title: Policy Number
         sql: policy_number
         type: string
         description: Insurance policy number (use for policy lookups).
 
       - name: insured_card_id
+        title: Insured Card ID
         sql: insured_card_id
         type: string
         description: Insured member/card id.
 
       - name: has_other_insurance
+        title: Has Other Insurance
         sql: has_other_insurance
         type: boolean
         description: Whether the patient has another insurance policy.
 
       - name: has_family_physician
+        title: Has Family Physician
         sql: has_family_physician
         type: boolean
         description: Whether the patient has a family physician on record.
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the patient detail was captured.
@@ -96,82 +111,100 @@ cubes:
     segments:
       # --- Gender ---
       - name: male
+        title: Male
         sql: "{CUBE}.gender = 'Male'"
         description: Male patients.
       - name: female
+        title: Female
         sql: "{CUBE}.gender = 'Female'"
         description: Female patients.
 
       # --- Age groups ---
       - name: pediatric
+        title: Pediatric
         sql: "{CUBE}.age_years IS NOT NULL AND {CUBE}.age_years < 18"
         description: Pediatric patients (under 18).
       - name: adult
+        title: Adult
         sql: "{CUBE}.age_years >= 18 AND {CUBE}.age_years < 60"
         description: Adult patients (18–59).
       - name: senior
+        title: Senior
         sql: "{CUBE}.age_years >= 60"
         description: Senior-citizen patients (60 and above).
 
       # --- Policy / insurance profile ---
       - name: corporate_patient
+        title: Corporate Patient
         sql: "{CUBE}.corporate_name IS NOT NULL AND btrim({CUBE}.corporate_name) <> ''"
         description: Patients under a corporate/employer policy.
 
       - name: with_other_insurance
+        title: With Other Insurance
         sql: "{CUBE}.has_other_insurance = true"
         description: Patients who also hold another insurance policy.
 
       - name: with_family_physician
+        title: With Family Physician
         sql: "{CUBE}.has_family_physician = true"
         description: Patients with a family physician on record.
 
       # --- Time (on created_at) ---
       - name: this_month
+        title: This Month
         sql: "{CUBE}.created_at >= date_trunc('month', now())"
         description: Patients captured since the start of the current month.
       - name: last_30_days
+        title: Last 30 Days
         sql: "{CUBE}.created_at >= now() - interval '30 days'"
         description: Patients captured in the last 30 days.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of patient rows (one per case; NOT de-duplicated).
 
       - name: unique_patient_count
+        title: Unique Patient Count
         sql: uhid
         type: count_distinct
         description: Number of UNIQUE patients (distinct uhid). Use for "how many unique/distinct patients".
 
       - name: avg_age
+        title: Avg Age
         sql: age_years
         type: avg
         description: Average patient age, in years.
 
       - name: min_age
+        title: Min Age
         sql: age_years
         type: min
         description: Youngest patient age.
 
       - name: max_age
+        title: Max Age
         sql: age_years
         type: max
         description: Oldest patient age.
 
       - name: with_other_insurance_count
+        title: With Other Insurance Count
         type: count
         filters:
           - sql: "{CUBE}.has_other_insurance = true"
         description: Number of patients who hold another insurance policy.
 
       - name: with_family_physician_count
+        title: With Family Physician Count
         type: count
         filters:
           - sql: "{CUBE}.has_family_physician = true"
         description: Number of patients with a family physician on record.
 
       - name: corporate_count
+        title: Corporate Count
         type: count
         filters:
           - sql: "{CUBE}.corporate_name IS NOT NULL AND btrim({CUBE}.corporate_name) <> ''"

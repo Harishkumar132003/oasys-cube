@@ -6,6 +6,7 @@
 # pre-auth / claim metric be grouped or filtered by the provider NAME.
 cubes:
   - name: policy_provider_configs
+    title: Policy Provider Configs
     sql_table: public.policy_provider_configs
     description: >
       Insurer / TPA (policy provider) master. Use its `name` to group or filter
@@ -14,50 +15,60 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: string
         primary_key: true
         description: Primary key of the provider (uuid).
 
       - name: name
+        title: Name
         sql: name
         type: string
         description: Provider / insurer name (e.g. Star Health, SBI-provider). Group/filter by this for "by provider".
 
       - name: tpa_name
+        title: TPA Name
         sql: tpa_name
         type: string
         description: TPA name for this provider.
 
       - name: provider_id
+        title: Provider ID
         sql: provider_id
         type: string
         description: External provider registration id (ROHINI-style, unique).
 
       - name: email
+        title: Email
         sql: email
         type: string
         description: Provider contact email.
 
       - name: is_onboarded
+        title: Is Onboarded
         sql: is_onboarded
         type: boolean
         description: Whether the provider is onboarded (integrated) with the hospital.
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the provider config was created.
 
     segments:
       - name: onboarded
+        title: Onboarded
         sql: "{CUBE}.is_onboarded = true"
         description: Providers that are onboarded/integrated.
       - name: not_onboarded
+        title: Not Onboarded
         sql: "{CUBE}.is_onboarded = false"
         description: Providers that are not yet onboarded.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of providers (insurers/TPAs).

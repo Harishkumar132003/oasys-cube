@@ -1,0 +1,80 @@
+views:
+- name: revenue_lifecycle
+  description: 'End-to-end money & status journey of a case: patient -> hospitalization -> pre-auth ->
+    claim -> settlement -> provider (+ hospital and correspondence). One row per case; Cube symmetric-aggregates
+    keep each stage measure correct despite different grains. Use for anything spanning stages: totals,
+    conversion, current stage, settled vs approved, by provider / patient / corporate / hospital.
+
+    '
+  cubes:
+  - join_path: hospitalization.patient_personal_detail
+    includes:
+    - patient_name
+    - gender
+    - age_years
+    - occupation
+    - corporate_name
+    - policy_number
+    - has_other_insurance
+    - has_family_physician
+  - join_path: hospitalization
+    includes:
+    - uhid
+    - claim_number
+    - current_stage
+    - case_status
+    - created_at
+    - hospital_id
+    - cancelled_preauth_count
+  - join_path: hospitalization.pre_auth
+    prefix: true
+    includes:
+    - preauth_status
+    - total_preauth_created_count
+    - approved_preauths_count
+    - denied_count
+    - total_preauth_raised_amount
+    - total_preauth_approved_amount
+    - preauth_total_unapproved_amount
+    - avg_preauth_approved_amount
+    - highest_preauth_amount_approved
+  - join_path: hospitalization.claims
+    prefix: true
+    includes:
+    - claim_status
+    - submitted_at
+    - processed_at
+    - total_claim_raised_count
+    - claims_approved_count
+    - denied_claims_count
+    - total_claim_raised_amount
+    - total_claim_approved_amount
+    - avg_claim_approved_amount
+    - max_claim_approved_amount
+    - total_unapproved_claim_amount
+  - join_path: hospitalization.settlement_item
+    prefix: true
+    includes:
+    - count
+    - total_settled_amount
+    - total_disallowance
+    - total_claim_raised
+    - avg_settled_amount
+  - join_path: hospitalization.settlement_item.settlement_batch
+    prefix: true
+    includes:
+    - payment_mode
+    - utr_number
+    - settlement_number
+    - settlement_date
+    - total_settlement_amount
+  - join_path: hospitalization.policy_provider_configs
+    prefix: true
+    includes:
+    - name
+    - tpa_name
+    - is_onboarded
+  - join_path: hospitalization.hospitals
+    prefix: true
+    includes:
+    - name

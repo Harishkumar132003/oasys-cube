@@ -1,122 +1,154 @@
 cubes:
   - name: claim_case_emails
+    title: Claim Case Emails
     sql_table: public.claim_case_emails
     data_source: default
 
-    joins: []
+    joins:
+      - name: hospitalization
+        sql: "{CUBE}.claim_case_id = {hospitalization}.id"
+        relationship: many_to_one
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: number
         primary_key: true
 
       - name: ai_approved_breakdown
+        title: AI Approved Breakdown
         sql: ai_approved_breakdown
         type: string
 
       - name: ai_denial_reason
+        title: AI Denial Reason
         sql: ai_denial_reason
         type: string
 
       - name: ai_documents_list
+        title: AI Documents List
         sql: ai_documents_list
         type: string
 
       - name: ai_documents_requested
+        title: AI Documents Requested
         sql: ai_documents_requested
         type: string
 
       - name: ai_query_details
+        title: AI Query Details
         sql: ai_query_details
         type: string
 
       - name: ai_suggested_amount
+        title: AI Suggested Amount
         sql: ai_suggested_amount
         type: string
 
       - name: ai_suggested_claim_number
+        title: AI Suggested Claim Number
         sql: ai_suggested_claim_number
         type: string
 
       - name: ai_suggested_status
+        title: AI Suggested Status
         sql: ai_suggested_status
         type: string
 
       - name: ai_summary
+        title: AI Summary
         sql: ai_summary
         type: string
 
       - name: body
+        title: Body
         sql: body
         type: string
 
       - name: claim_case_id
+        title: Claim Case ID
         sql: claim_case_id
         type: string
 
       - name: direction
+        title: Direction
         sql: direction
         type: string
 
       - name: email_type
+        title: Email Type
         sql: email_type
         type: string
 
       - name: form_values
+        title: Form Values
         sql: form_values
         type: string
 
       - name: from_email
+        title: From Email
         sql: from_email
         type: string
 
       - name: is_read
+        title: Is Read
         sql: is_read
         type: boolean
 
       - name: message_id
+        title: Message ID
         sql: message_id
         type: string
 
       - name: provider_read
+        title: Provider Read
         sql: provider_read
         type: boolean
 
       - name: subject
+        title: Subject
         sql: subject
         type: string
 
       - name: thread_id
+        title: Thread ID
         sql: thread_id
         type: string
 
       - name: to_email
+        title: To Email
         sql: to_email
         type: string
 
       - name: validated_by
+        title: Validated By
         sql: validated_by
         type: string
 
       - name: validation_status
+        title: Validation Status
         sql: validation_status
         type: string
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
 
       - name: email_date
+        title: Email Date
         sql: email_date
         type: time
 
       - name: validated_at
+        title: Validated At
         sql: validated_at
         type: time
 
     measures:
       - name: count
+        title: Count
         type: count
 
     pre_aggregations:

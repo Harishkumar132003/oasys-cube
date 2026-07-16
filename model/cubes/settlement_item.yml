@@ -7,6 +7,7 @@
 # "how much was settled", disallowances, and how many claims got settled.
 cubes:
   - name: settlement_item
+    title: Settlement Item
     sql_table: public.settlement_item
     description: >
       Per-claim settlement lines (the money the insurer actually paid, plus any
@@ -26,86 +27,104 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: number
         primary_key: true
         description: Primary key of the settlement line (bigint).
 
       - name: batch_id
+        title: Batch ID
         sql: batch_id
         type: string
         description: FK to settlement_batch.id — the batch this line belongs to.
 
       - name: hospitalization_id
+        title: Hospitalization ID
         sql: hospitalization_id
         type: string
         description: FK to hospitalization.id — the case this settlement line matched (NULL if unmatched).
 
       - name: hospital_id
+        title: Hospital ID
         sql: hospital_id
         type: string
         description: FK to hospitals.id — the tenant hospital.
 
       - name: uhid
+        title: UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier.
 
       - name: claim_number
+        title: Claim Number
         sql: claim_number
         type: string
         description: Claim number this settlement line is for.
 
       - name: disallowance_reason
+        title: Disallowance Reason
         sql: disallowance_reason
         type: string
         description: Reason for the disallowance/deduction, if any.
 
       - name: is_matched
+        title: Is Matched
         sql: is_matched
         type: boolean
         description: Whether this line was matched to a known case (by claim number).
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the settlement line was recorded.
 
     segments:
       - name: matched
+        title: Matched
         sql: "{CUBE}.is_matched = true"
         description: Settlement lines matched to a known case.
       - name: unmatched
+        title: Unmatched
         sql: "{CUBE}.is_matched = false"
         description: Settlement lines NOT matched to any case (need reconciliation).
       - name: has_disallowance
+        title: Has Disallowance
         sql: "{CUBE}.disallowance > 0"
         description: Settlement lines with a disallowance/deduction.
       - name: this_month
+        title: This Month
         sql: "{CUBE}.created_at >= date_trunc('month', now())"
         description: Settlement lines recorded since the start of the current month.
       - name: last_30_days
+        title: Last 30 Days
         sql: "{CUBE}.created_at >= now() - interval '30 days'"
         description: Settlement lines recorded in the last 30 days.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of settlement lines.
 
       - name: matched_count
+        title: Matched Count
         type: count
         filters:
           - sql: "{CUBE}.is_matched = true"
         description: Number of settlement lines matched to a case.
 
       - name: unmatched_count
+        title: Unmatched Count
         type: count
         filters:
           - sql: "{CUBE}.is_matched = false"
         description: Number of unmatched settlement lines.
 
       - name: settled_case_count
+        title: Settled Case Count
         sql: hospitalization_id
         type: count_distinct
         filters:
@@ -115,21 +134,25 @@ cubes:
           "how many claims/pre-auths got settled / received a settlement".
 
       - name: total_settled_amount
+        title: Total Settled Amount
         sql: settled_amount
         type: sum
         description: Total amount actually settled (paid) by the insurer, in INR.
 
       - name: total_disallowance
+        title: Total Disallowance
         sql: disallowance
         type: sum
         description: Total disallowed/deducted amount across settlement lines, in INR.
 
       - name: total_claim_raised
+        title: Total Claim Raised
         sql: claim_raised_amount
         type: sum
         description: Total claim amount raised for these settlement lines, in INR.
 
       - name: avg_settled_amount
+        title: Avg Settled Amount
         sql: settled_amount
         type: avg
         description: Average settled amount per line, in INR.

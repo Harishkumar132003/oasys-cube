@@ -8,6 +8,7 @@
 # claim_status_tracking cubes.
 cubes:
   - name: status_tracking
+    title: Status Tracking
     sql: >
       SELECT 'P-' || id AS id, hospitalization_id, hospital_id, uhid,
              from_status, to_status, turn_around_time, created_at,
@@ -33,84 +34,102 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: string
         primary_key: true
         description: Synthetic key (P-<id> for pre-auth, C-<id> for claim transitions).
 
       - name: stage
+        title: Stage
         sql: stage
         type: string
         description: Which stage the transition belongs to — PRE_AUTH or CLAIM. Group by this to split pre-auth vs claim.
 
       - name: hospitalization_id
+        title: Hospitalization ID
         sql: hospitalization_id
         type: string
         description: FK to hospitalization.id — the case.
 
       - name: hospital_id
+        title: Hospital ID
         sql: hospital_id
         type: string
         description: FK to hospitals.id — the tenant hospital.
 
       - name: uhid
+        title: UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier.
 
       - name: from_status
+        title: From Status
         sql: from_status
         type: string
         description: Status before the change.
 
       - name: to_status
+        title: To Status
         sql: to_status
         type: string
         description: Status after the change (bare for pre-auth, CLAIM_-prefixed for claim).
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the transition was recorded.
 
     segments:
       - name: pre_auth_stage
+        title: Pre Auth Stage
         sql: "{CUBE}.stage = 'PRE_AUTH'"
         description: Pre-auth-stage transitions only.
       - name: claim_stage
+        title: Claim Stage
         sql: "{CUBE}.stage = 'CLAIM'"
         description: Claim-stage transitions only.
       - name: has_turnaround
+        title: Has Turnaround
         sql: "{CUBE}.turn_around_time IS NOT NULL"
         description: Transitions with a recorded turn-around time.
       - name: this_month
+        title: This Month
         sql: "{CUBE}.created_at >= date_trunc('month', now())"
         description: Transitions recorded since the start of the current month.
       - name: last_30_days
+        title: Last 30 Days
         sql: "{CUBE}.created_at >= now() - interval '30 days'"
         description: Transitions recorded in the last 30 days.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of status transitions across both stages (NOT number of cases).
 
       - name: avg_turnaround_hours
+        title: Avg Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: avg
         description: Average OVERALL turn-around time per transition (both stages), in hours.
 
       - name: avg_turnaround_days
+        title: Avg Turnaround Days
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 86400.0"
         type: avg
         description: Average overall turn-around time per transition, in days.
 
       - name: max_turnaround_hours
+        title: Max Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: max
         description: Longest turn-around time across both stages, in hours.
 
       - name: min_turnaround_hours
+        title: Min Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: min
         description: Shortest turn-around time across both stages, in hours.

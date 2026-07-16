@@ -8,6 +8,7 @@
 # bare (SUBMITTED, APPROVED, ADR_NMI, ...) like pre_auth.preauth_status.
 cubes:
   - name: preauth_status_tracking
+    title: Preauth Status Tracking
     sql_table: public.preauth_status_tracking
     description: >
       Pre-auth status-change log with turn-around time (insurer/hospital response
@@ -24,32 +25,38 @@ cubes:
 
     dimensions:
       - name: id
+        title: ID
         sql: id
         type: number
         primary_key: true
         description: Primary key of the transition row (bigint).
 
       - name: hospitalization_id
+        title: Hospitalization ID
         sql: hospitalization_id
         type: string
         description: FK to hospitalization.id — the case this transition belongs to.
 
       - name: hospital_id
+        title: Hospital ID
         sql: hospital_id
         type: string
         description: FK to hospitals.id — the tenant hospital.
 
       - name: uhid
+        title: UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier.
 
       - name: from_status
+        title: From Status
         sql: from_status
         type: string
         description: Status before the change (NULL for the first transition).
 
       - name: to_status
+        title: To Status
         sql: to_status
         type: string
         description: >
@@ -58,17 +65,20 @@ cubes:
           PARTIALLY_APPROVED, ENHANCEMENT_APPROVED, DENIED, ENHANCEMENT_DENIED,
           CANCELLED, UNKNOWN.
 
-      - name: turnaround_text
+      - name: turnaround_time_text
+        title: Turnaround Time Text
         sql: turn_around_time_text
         type: string
         description: Human-readable turn-around time for this transition (e.g. "1 day 2 min").
 
       - name: remark
+        title: Remark
         sql: remark
         type: string
         description: Free-text remark captured with the transition (e.g. insurer note).
 
       - name: created_at
+        title: Created At
         sql: created_at
         type: time
         description: When the transition was recorded — the primary event time.
@@ -77,69 +87,86 @@ cubes:
     segments:
       # --- Transition outcome (to_status) ---
       - name: to_approved
+        title: To Approved
         sql: "{CUBE}.to_status IN ('APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED')"
         description: Transitions INTO an approval (full, partial, or enhancement).
       - name: to_denied
+        title: To Denied
         sql: "{CUBE}.to_status IN ('DENIED', 'ENHANCEMENT_DENIED')"
         description: Transitions into a denial.
       - name: to_submitted
+        title: To Submitted
         sql: "{CUBE}.to_status = 'SUBMITTED'"
         description: Initial submission transitions.
       - name: to_query
+        title: To Query
         sql: "{CUBE}.to_status = 'ADR_NMI'"
         description: Transitions where the insurer raised an ADR / query.
       - name: to_adr_response
+        title: To ADR Response
         sql: "{CUBE}.to_status = 'ADR_SUBMITTED'"
         description: Transitions where the hospital replied to an ADR.
       - name: to_enhancement
+        title: To Enhancement
         sql: "{CUBE}.to_status = 'ENHANCE_SUBMITTED'"
         description: Transitions where an enhancement was submitted.
 
       # --- Content flags ---
       - name: has_documents
+        title: Has Documents
         sql: "{CUBE}.document_link IS NOT NULL"
         description: Transitions that shared one or more documents.
       - name: has_remark
+        title: Has Remark
         sql: "{CUBE}.remark IS NOT NULL AND btrim({CUBE}.remark) <> ''"
         description: Transitions that carry a remark.
       - name: has_turnaround
+        title: Has Turnaround
         sql: "{CUBE}.turn_around_time IS NOT NULL"
         description: Transitions with a recorded turn-around time.
 
       # --- Time (on created_at) ---
       - name: this_month
+        title: This Month
         sql: "{CUBE}.created_at >= date_trunc('month', now())"
         description: Transitions recorded since the start of the current month.
       - name: last_30_days
+        title: Last 30 Days
         sql: "{CUBE}.created_at >= now() - interval '30 days'"
         description: Transitions recorded in the last 30 days.
 
     measures:
       - name: count
+        title: Count
         type: count
         description: Number of status transitions (NOT number of cases).
 
       - name: avg_turnaround_hours
+        title: Avg Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: avg
         description: Average turn-around time per transition, in hours.
 
       - name: avg_turnaround_days
+        title: Avg Turnaround Days
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 86400.0"
         type: avg
         description: Average turn-around time per transition, in days.
 
       - name: max_turnaround_hours
+        title: Max Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: max
         description: Longest turn-around time, in hours.
 
       - name: min_turnaround_hours
+        title: Min Turnaround Hours
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
         type: min
         description: Shortest turn-around time, in hours.
 
-      - name: query_count
+      - name: additional_document_required_adr_count
+        title: Additional Document Required ADR Count
         type: count
         filters:
           - sql: "{CUBE}.to_status = 'ADR_NMI'"
