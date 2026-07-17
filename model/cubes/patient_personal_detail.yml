@@ -35,8 +35,8 @@ cubes:
         type: string
         description: FK to hospitalization.id — the case this patient belongs to.
 
-      - name: uhid
-        title: UHID
+      - name: patient_unique_health_identification
+        title: Patient Unique Health Identification
         sql: uhid
         type: string
         description: Unique hospital patient identifier.
@@ -47,89 +47,86 @@ cubes:
         type: string
         description: Patient's full name (use for name lookups).
 
-      - name: gender
-        title: Gender
+      - name: patient_gender
+        title: Patient Gender
         sql: gender
         type: string
         description: Patient gender (e.g. Male, Female). May be blank if not captured.
 
-      - name: age_years
-        title: Age Years
+      - name: patient_age_in_years
+        title: Patient Age in Years
         sql: age_years
         type: number
         description: Patient age in years.
 
-      - name: date_of_birth
-        title: Date Of Birth
+      - name: patient_date_of_birth
+        title: Patient Date of Birth
         sql: date_of_birth
         type: time
         description: Patient date of birth.
 
-      - name: occupation
-        title: Occupation
+      - name: patient_occupation
+        title: Patient Occupation
         sql: occupation
         type: string
         description: Patient occupation.
 
-      - name: corporate_name
-        title: Corporate Name
+      - name: patient_corporate_name
+        title: Patient Corporate Name
         sql: corporate_name
         type: string
         description: Corporate/employer tie-up name (set for corporate policies).
 
-      - name: policy_number
-        title: Policy Number
+      - name: patient_policy_number
+        title: Patient Policy Number
         sql: policy_number
         type: string
         description: Insurance policy number (use for policy lookups).
 
-      - name: insured_card_id
-        title: Insured Card ID
+      - name: patient_insured_card_id
+        title: Patient Insured Card ID
         sql: insured_card_id
         type: string
         description: Insured member/card id.
 
-      - name: has_other_insurance
-        title: Has Other Insurance
+      - name: patient_has_other_insurance
+        title: Patient Has Other Insurance
         sql: has_other_insurance
         type: boolean
         description: Whether the patient has another insurance policy.
 
-      - name: has_family_physician
-        title: Has Family Physician
+      - name: patient_has_family_physician
+        title: Patient Has Family Physician
         sql: has_family_physician
         type: boolean
         description: Whether the patient has a family physician on record.
 
-      - name: created_at
-        title: Created At
-        sql: created_at
-        type: time
-        description: When the patient detail was captured.
 
     # Segments = named filters mapping plain admin questions to slices.
     segments:
       # --- Gender ---
-      - name: male
-        title: Male
+      - name: male_patients
+        title: Male Patients
         sql: "{CUBE}.gender = 'Male'"
         description: Male patients.
-      - name: female
-        title: Female
+      - name: female_patients
+        title: Female Patients
         sql: "{CUBE}.gender = 'Female'"
         description: Female patients.
 
       # --- Age groups ---
-      - name: pediatric
-        title: Pediatric
+      - name: pediatric_patients
+        title: Pediatric Patients
         sql: "{CUBE}.age_years IS NOT NULL AND {CUBE}.age_years < 18"
         description: Pediatric patients (under 18).
-      - name: adult
-        title: Adult
+
+      - name: adult_patients
+        title: Adult Patients
         sql: "{CUBE}.age_years >= 18 AND {CUBE}.age_years < 60"
         description: Adult patients (18–59).
-      - name: senior
-        title: Senior
+
+      - name: senior_citizen_patients
+        title: Senior Citizen Patients
         sql: "{CUBE}.age_years >= 60"
         description: Senior-citizen patients (60 and above).
 
@@ -139,29 +136,29 @@ cubes:
         sql: "{CUBE}.corporate_name IS NOT NULL AND btrim({CUBE}.corporate_name) <> ''"
         description: Patients under a corporate/employer policy.
 
-      - name: with_other_insurance
-        title: With Other Insurance
+      - name: patient_with_other_insurance
+        title: Patient With Other Insurance
         sql: "{CUBE}.has_other_insurance = true"
         description: Patients who also hold another insurance policy.
 
-      - name: with_family_physician
-        title: With Family Physician
+      - name: patient_with_family_physician
+        title: Patient With Family Physician
         sql: "{CUBE}.has_family_physician = true"
         description: Patients with a family physician on record.
 
       # --- Time (on created_at) ---
-      - name: this_month
-        title: This Month
+      - name: patients_admitted_this_month
+        title: Patients Admitted This Month
         sql: "{CUBE}.created_at >= date_trunc('month', now())"
         description: Patients captured since the start of the current month.
-      - name: last_30_days
-        title: Last 30 Days
+      - name: patients_admitted_last_30_days
+        title: Patients Admitted Last 30 Days
         sql: "{CUBE}.created_at >= now() - interval '30 days'"
         description: Patients captured in the last 30 days.
 
     measures:
-      - name: count
-        title: Count
+      - name: total_patient_preauth_count
+        title: Total Patient Preauth Count
         type: count
         description: Number of patient rows (one per case; NOT de-duplicated).
 
@@ -171,40 +168,40 @@ cubes:
         type: count_distinct
         description: Number of UNIQUE patients (distinct uhid). Use for "how many unique/distinct patients".
 
-      - name: avg_age
-        title: Avg Age
+      - name: avg_age_of_patients
+        title: Avg Age of Patients
         sql: age_years
         type: avg
         description: Average patient age, in years.
 
-      - name: min_age
-        title: Min Age
+      - name: min_age_of_patients
+        title: Min Age of Patients
         sql: age_years
         type: min
         description: Youngest patient age.
 
-      - name: max_age
-        title: Max Age
+      - name: max_age_of_patients
+        title: Max Age of Patients
         sql: age_years
         type: max
         description: Oldest patient age.
 
-      - name: with_other_insurance_count
-        title: With Other Insurance Count
+      - name: patient_with_other_insurance_count
+        title: Patient With Other Insurance Count
         type: count
         filters:
           - sql: "{CUBE}.has_other_insurance = true"
         description: Number of patients who hold another insurance policy.
 
-      - name: with_family_physician_count
-        title: With Family Physician Count
+      - name: patient_with_family_physician_count
+        title: Patient With Family Physician Count
         type: count
         filters:
           - sql: "{CUBE}.has_family_physician = true"
         description: Number of patients with a family physician on record.
 
-      - name: corporate_count
-        title: Corporate Count
+      - name: corporate_patient_count
+        title: Corporate Patient Count
         type: count
         filters:
           - sql: "{CUBE}.corporate_name IS NOT NULL AND btrim({CUBE}.corporate_name) <> ''"

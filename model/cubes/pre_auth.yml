@@ -41,8 +41,8 @@ cubes:
         type: string
         description: FK to hospitals.id — the tenant hospital (denormalized from the case).
 
-      - name: preauth_status
-        title: Preauth Status
+      - name: preauth_current_status
+        title: Preauth Current Status
         sql: preauth_status
         type: string
         description: >
@@ -55,8 +55,8 @@ cubes:
           ENHANCEMENT_DENIED (rejections); CANCELLED; and UNKNOWN (fallback
           when an outcome could not be classified).
 
-      - name: created_at
-        title: Created At
+      - name: preauth_created_at
+        title: Pre Auth Created At
         sql: created_at
         type: time
         description: >
@@ -66,14 +66,6 @@ cubes:
           date", or an explicit [from, to]) and a granularity (day/week/month/
           quarter/year) to bucket results over time.
 
-      - name: updated_at
-        title: Updated At
-        sql: updated_at
-        type: time
-        description: >
-          When the pre-auth was last updated (e.g. last status change). Use as the
-          timeDimension when the question is about recent activity/changes rather
-          than when the request was first created.
 
     # Segments = named, reusable filters. They let an LLM/query map a plain
     # question ("how many pending pre-auths?") to a predefined slice.

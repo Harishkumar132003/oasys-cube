@@ -77,8 +77,8 @@ cubes:
         type: string
         description: Free-text remark captured with the transition (e.g. insurer note).
 
-      - name: created_at
-        title: Created At
+      - name: preauth_status_changed_at
+        title: Pre Auth Status Changed At
         sql: created_at
         type: time
         description: When the transition was recorded — the primary event time.

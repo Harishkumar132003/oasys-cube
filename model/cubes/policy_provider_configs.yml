@@ -21,14 +21,14 @@ cubes:
         primary_key: true
         description: Primary key of the provider (uuid).
 
-      - name: name
-        title: Name
+      - name: policy_provider_name
+        title: Policy Provider Name
         sql: name
         type: string
         description: Provider / insurer name (e.g. Star Health, SBI-provider). Group/filter by this for "by provider".
 
-      - name: tpa_name
-        title: TPA Name
+      - name:  policy_provider_tpa_name
+        title: Policy Provider TPA Name
         sql: tpa_name
         type: string
         description: TPA name for this provider.
@@ -39,36 +39,32 @@ cubes:
         type: string
         description: External provider registration id (ROHINI-style, unique).
 
-      - name: email
-        title: Email
+      - name: policy_provider_email
+        title: Policy Provider Email
         sql: email
         type: string
         description: Provider contact email.
 
-      - name: is_onboarded
-        title: Is Onboarded
+      - name: policy_provider_onboarded_status
+        title: Policy Provider Onboarded Status
         sql: is_onboarded
         type: boolean
         description: Whether the provider is onboarded (integrated) with the hospital.
 
-      - name: created_at
-        title: Created At
-        sql: created_at
-        type: time
-        description: When the provider config was created.
 
     segments:
-      - name: onboarded
-        title: Onboarded
+      - name: onboarded_providers
+        title: Onboarded Providers
         sql: "{CUBE}.is_onboarded = true"
         description: Providers that are onboarded/integrated.
-      - name: not_onboarded
-        title: Not Onboarded
+
+      - name: not_onboarded_providers
+        title: Not Onboarded Providers
         sql: "{CUBE}.is_onboarded = false"
         description: Providers that are not yet onboarded.
 
     measures:
-      - name: count
-        title: Count
+      - name: policy_provider_count
+        title:  Policy Provider Count
         type: count
         description: Number of providers (insurers/TPAs).

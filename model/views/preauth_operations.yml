@@ -1,56 +1,55 @@
 views:
-- name: preauth_operations
-  description: "Pre-auth operations, speed & history \u2014 hospitalization -> pre-auth -> pre-auth status\
-    \ history -> provider. Deliberately excludes claims and settlement to stay lightweight. Use for pre-auth\
-    \ counts/status, requested vs approved pre-auth amounts, shortfall, turnaround time (TAT), status\
-    \ timeline, ADR/queries, and pre-auth TAT by provider.\n"
-  cubes:
-  - join_path: hospitalization
-    includes:
-    - uhid
-    - claim_number
-    - current_stage
-    - case_status
-    - preauth_outcome
-    - created_at
-    - hospital_id
-    - cases_in_pre_auth_stage_count
-    - cases_in_claim_stage_count
-  - join_path: hospitalization.pre_auth
-    prefix: true
-    includes:
-    - preauth_status
-    - total_preauth_created_count
-    - approved_preauths_count
-    - insurer_side_action_needed_count
-    - denied_count
-    - hospital_side_action_needed_count
-    - total_preauth_raised_amount
-    - total_preauth_approved_amount
-    - preauth_total_unapproved_amount
-    - avg_preauth_raised_amount
-    - avg_preauth_approved_amount
-    - highest_preauth_amount_raised
-  - join_path: hospitalization.preauth_status_tracking
-    prefix: true
-    includes:
-    - from_status
-    - to_status
-    - turnaround_time_text
-    - remark
-    - created_at
-    - count
-    - avg_turnaround_hours
-    - avg_turnaround_days
-    - max_turnaround_hours
-    - min_turnaround_hours
-    - additional_document_required_adr_count
-  - join_path: hospitalization.policy_provider_configs
-    prefix: true
-    includes:
-    - name
-    - tpa_name
-  - join_path: hospitalization.hospitals
-    prefix: true
-    includes:
-    - name
+  - name: preauth_operations
+    description: >
+      Pre-auth operations, speed & history — hospitalization -> pre-auth -> pre-auth status
+      history -> provider. Deliberately excludes claims and settlement to stay lightweight.
+      Use for pre-auth counts/status, requested vs approved pre-auth amounts, shortfall,
+      turnaround time (TAT), status timeline, ADR/queries, and pre-auth TAT by provider.
+    cubes:
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+          - cases_in_pre_auth_stage_count
+          - cases_in_claim_stage_count
+
+      - join_path: hospitalization.pre_auth
+        includes:
+          - preauth_current_status
+          - total_preauth_created_count
+          - approved_preauths_count
+          - insurer_side_action_needed_count
+          - denied_count
+          - hospital_side_action_needed_count
+          - total_preauth_raised_amount
+          - total_preauth_approved_amount
+          - preauth_total_unapproved_amount
+          - avg_preauth_raised_amount
+          - avg_preauth_approved_amount
+          - highest_preauth_amount_raised
+
+      - join_path: hospitalization.preauth_status_tracking
+        includes:
+          - from_status
+          - to_status
+          - turnaround_time_text
+          - remark
+          - preauth_status_changed_at
+          - count
+          - avg_turnaround_hours
+          - avg_turnaround_days
+          - max_turnaround_hours
+          - min_turnaround_hours
+          - additional_document_required_adr_count
+
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

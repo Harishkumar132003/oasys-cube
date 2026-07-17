@@ -80,8 +80,8 @@ cubes:
         type: string
         description: Free-text remark captured with the transition.
 
-      - name: created_at
-        title: Created At
+      - name: claim_status_changed_at
+        title: Claim Status Changed At
         sql: created_at
         type: time
         description: When the transition was recorded — the primary event time.

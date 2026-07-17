@@ -49,8 +49,8 @@ cubes:
         type: string
         description: FK to hospitals.id — the tenant hospital (denormalized from the case).
 
-      - name: uhid
-        title: UHID
+      - name: patient_uhid
+        title: Patient UHID
         sql: uhid
         type: string
         description: Unique hospital patient identifier (denormalized from the case).
@@ -61,8 +61,8 @@ cubes:
         type: string
         description: The claim number assigned to this case.
 
-      - name: claim_status
-        title: Claim Status
+      - name: claim_current_status
+        title: Claim Current Status
         sql: status
         type: string
         description: >
@@ -75,8 +75,8 @@ cubes:
           (outcomes), and CLAIM_UNKNOWN (fallback when an outcome could not be
           classified).
 
-      - name: submitted_at
-        title: Submitted At
+      - name: claim_submitted_at
+        title: Claim Submitted At
         sql: submitted_at
         type: time
         description: >
@@ -85,16 +85,16 @@ cubes:
           pass a dateRange (e.g. "this month", "last 30 days", "year to date", or
           an explicit [from, to]) and a granularity (day/week/month/quarter/year).
 
-      - name: processed_at
-        title: Processed At
+      - name: claim_processed_at
+        title: Claim Processed At
         sql: processed_at
         type: time
         description: >
           When the claim was decided (approved/partially/denied). NULL while the
           claim is still open/awaiting a decision.
 
-      - name: created_at
-        title: Created At
+      - name: claim_raised_at
+        title: Claim Raised At
         sql: created_at
         type: time
         description: When the claim row was created.

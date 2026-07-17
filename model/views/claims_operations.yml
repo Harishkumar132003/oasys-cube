@@ -1,68 +1,69 @@
 views:
-- name: claims_operations
-  description: "Claims processing & aging \u2014 claim -> claim status history -> settlement -> provider\
-    \ (anchored on the case for reliable joins). Use for claim counts/status, claimed vs approved vs settled\
-    \ amounts, disallowance/short-pay, claim TAT & status timeline, matched vs unmatched settlements,\
-    \ and claim/settlement metrics by provider.\n"
-  cubes:
-  - join_path: hospitalization
-    includes:
-    - uhid
-    - claim_number
-    - current_stage
-    - case_status
-    - created_at
-    - hospital_id
-  - join_path: hospitalization.claims
-    includes:
-    - claim_status
-    - submitted_at
-    - processed_at
-    - claims_approved_count
-    - claims_need_insurer_side_action_count
-    - denied_claims_count
-    - processed_claims_count
-    - total_claim_raised_amount
-    - total_claim_approved_amount
-    - avg_claim_raised_amount
-    - avg_claim_approved_amount
-    - max_claim_raised_amount
-    - max_claim_approved_amount
-    - total_unapproved_claim_amount
-  - join_path: hospitalization.claim_status_tracking
-    prefix: true
-    includes:
-    - from_status
-    - to_status
-    - turn_around_time_text
-    - remark
-    - created_at
-    - count
-    - avg_turnaround_hours
-    - avg_turnaround_days
-    - max_turnaround_hours
-    - additional_document_required_adr_count
-  - join_path: hospitalization.settlement_item
-    prefix: true
-    includes:
-    - count
-    - total_settled_amount
-    - total_disallowance
-    - settled_case_count
-    - avg_settled_amount
-  - join_path: hospitalization.settlement_item.settlement_batch
-    prefix: true
-    includes:
-    - payment_mode
-    - utr_number
-    - settlement_date
-    - total_settlement_amount
-  - join_path: hospitalization.policy_provider_configs
-    prefix: true
-    includes:
-    - name
-    - tpa_name
-  - join_path: hospitalization.hospitals
-    prefix: true
-    includes:
-    - name
+  - name: claims_operations
+    description: >
+      Claims processing & aging — claim -> claim status history -> settlement -> provider
+      (anchored on the case for reliable joins). Use for claim counts/status, claimed vs
+      approved vs settled amounts, disallowance/short-pay, claim TAT & status timeline,
+      matched vs unmatched settlements, and claim/settlement metrics by provider.
+    cubes:
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+
+      - join_path: hospitalization.claims
+        includes:
+          - claim_current_status
+          - claim_submitted_at
+          - claim_processed_at
+          - claims_approved_count
+          - claims_need_insurer_side_action_count
+          - denied_claims_count
+          - processed_claims_count
+          - total_claim_raised_amount
+          - total_claim_approved_amount
+          - avg_claim_raised_amount
+          - avg_claim_approved_amount
+          - max_claim_raised_amount
+          - max_claim_approved_amount
+          - total_unapproved_claim_amount
+
+      - join_path: hospitalization.claim_status_tracking
+        includes:
+          - from_status
+          - to_status
+          - turn_around_time_text
+          - remark
+          - claim_status_changed_at
+          - count
+          - avg_turnaround_hours
+          - avg_turnaround_days
+          - max_turnaround_hours
+          - additional_document_required_adr_count
+
+      - join_path: hospitalization.settlement_item
+        includes:
+          - settlement_count
+          - total_settled_amount
+          - total_disallowance_in_settlement
+          - total_settled_preauth_count
+          - avg_settled_amount_in_settlement
+
+      - join_path: hospitalization.settlement_item.settlement_batch
+        includes:
+          - payment_mode
+          - utr_number
+          - settlement_date
+          - total_settlement_amount
+
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

@@ -80,41 +80,24 @@ cubes:
         type: string
         description: Claim number assigned once the case reaches the claim stage.
 
-      - name: current_stage
-        title: Current Stage
+      - name: case_current_stage
+        title: Case Current Stage
         sql: current_stage
         type: string
         description: Current lifecycle stage, e.g. PRE_AUTH, CLAIM.
 
-      - name: case_status
-        title: Case Status
+      - name: case_current_status
+        title: Case Current Status
         sql: case_status
         type: string
         description: Detailed status within the current stage.
 
-      - name: preauth_outcome
-        title: Preauth Outcome
-        sql: preauth_outcome
-        type: string
-        description: Outcome of the pre-auth stage (e.g. APPROVED, REJECTED).
-
-      - name: thread_id
-        title: Thread ID
-        sql: thread_id
-        type: string
-        description: Unique AI/email conversation thread identifier for the case.
-
-      - name: created_at
-        title: Created At
+      - name: case_created_at
+        title: Case Created At
         sql: created_at
         type: time
         description: When the case was created.
 
-      - name: updated_at
-        title: Updated At
-        sql: updated_at
-        type: time
-        description: When the case was last updated.
 
     # Segments = named filters mapping plain admin questions to slices.
     segments:
