@@ -1,112 +1,128 @@
-# Cube data model for the `settlement_batch` table.
-# Ref: https://docs.cube.dev/docs/data-modeling/cubes
-#
-# One row per settlement batch (a remittance advice from an insurer/TPA): the
-# total amount paid, payment details, and the provider. Its per-claim lines live
-# in settlement_item. Use for batch-level totals and payment questions.
 cubes:
   - name: settlement_batch
     title: Settlement Batch
-    sql_table: public.settlement_batch
-    description: >
-      Settlement batches (remittance advices) from insurers/TPAs — total amount
-      paid, payment mode, UTR, settlement date and provider. Use for total
-      settlement received, settlements over time, and by provider.
+    sql_table: public.settlement_batch # Update with your actual schema.table name
+    description: "The bulk payment transactions received from insurers. Use this ONLY for high-level questions about 'bank transfers', 'UTRs', 'payment batches', or 'overall money received from TPAs'."
+
 
     joins:
-      - name: hospitals
-        sql: "{CUBE}.hospital_id = {hospitals}.id"
-        relationship: many_to_one
-      - name: policy_provider_configs
-        sql: "{CUBE}.policy_provider_id = {policy_provider_configs}.id"
-        relationship: many_to_one
+      - name: settlement_item
+        sql: "{CUBE}.id = {settlement_item}.batch_id"
+        relationship: one_to_many
 
+    # -------------------------------------------------------------
+    # DIMENSIONS (The Filters and Attributes)
+    # -------------------------------------------------------------
     dimensions:
+
       - name: id
-        title: ID
-        sql: id
+        title: Batch ID
+        sql: id # Assuming 'id' is the PK, not visible in the screenshot but standard practice
         type: string
         primary_key: true
-        description: Primary key of the settlement batch (uuid).
+        shown: false
 
       - name: hospital_id
-        title: Hospital ID
         sql: hospital_id
         type: string
-        description: FK to hospitals.id — the tenant hospital.
+        shown: false
 
       - name: policy_provider_id
-        title: Policy Provider ID
         sql: policy_provider_id
         type: string
-        description: FK to policy_provider_configs.id — the paying insurer/TPA.
+        shown: false
 
-      - name: tpa_insurer
-        title: TPA Insurer
-        sql: tpa_insurer
-        type: string
-        description: Insurer/TPA name as printed on the remittance (mirrors the selected provider).
+      # --- IDENTIFIERS ---
 
-      - name: payment_mode
-        title: Payment Mode
-        sql: payment_mode
+      - name: payment_batch
+        title: Payment Batch
+        sql: payment_batch
         type: string
-        description: Payment mode (e.g. NEFT, RTGS, cheque).
+        description: "The internal system identifier for this bulk payment batch."
 
       - name: utr_number
-        title: Utr Number
+        title: UTR Number
         sql: utr_number
         type: string
-        description: Bank UTR / transaction reference for the payment.
+        description: "The Unique Transaction Reference (UTR) number from the bank transfer. Crucial for payment reconciliation."
 
       - name: settlement_number
         title: Settlement Number
         sql: settlement_number
         type: string
-        description: Settlement / remittance advice number.
+        description: "The reference number provided by the insurer for this bulk settlement advice."
 
-      - name: settlement_date
-        title: Settlement Date
+      # --- ATTRIBUTES ---
+
+      - name: tpa_insurer
+        title: TPA / Insurer Name
+        sql: tpa_insurer
+        type: string
+        description: "The name of the Third Party Administrator or Insurance Company that sent the payment (e.g., 'Apollo-sbi')."
+
+      - name: payment_mode
+        title: Payment Mode
+        sql: payment_mode
+        type: string
+        description: "The method of the bulk bank transfer (e.g., 'NEFT', 'RTGS', 'CHEQUE')."
+
+      - name: hospital_account_number
+        title: Hospital Account Number
+        sql: hospital_account_number
+        type: string
+        description: "The masked bank account number of the hospital where the funds were deposited."
+
+      # --- SOURCE FILE TRACKING ---
+
+      - name: source_original_filename
+        title: Source File Name
+        sql: source_original_filename
+        type: string
+        description: "The original name of the settlement advice file uploaded (e.g., 'Sample_TPA_Settlement.xlsx')."
+
+      # --- TIMELINE ---
+
+      - name: batch_settlement_date
+        title: Batch Settlement Date
         sql: settlement_date
         type: time
-        description: Date of the settlement — the primary event time for "settled in <period>".
+        description: "The official date the bulk settlement was processed or credited to the bank."
 
-      - name: settlement_batch_recorded_at
-        title: Settlement Batch Recorded At
+      - name: created_at
+        title: Batch Created Date
         sql: created_at
         type: time
-        description: When the batch was uploaded.
+        description: "The date and time the batch record was uploaded or created in the system."
 
-    segments:
-      - name: settlement_batch_in_this_month
-        title: Settlements batch in This Month
-        sql: "{CUBE}.settlement_date >= date_trunc('month', now())"
-        description: Settlements dated in the current month.
+      # --- ROW-LEVEL MATH (THRESHOLD DIMENSIONS) ---
 
-      - name: settlement_batch_in_this_year
-        title: Settlements batch in This Year
-        sql: "{CUBE}.settlement_date >= date_trunc('year', now())"
-        description: Settlements dated in the current year.
+      - name: raw_total_settlement_amount_in_batch
+        title: Raw Total Settlement Amount in Batch
+        sql: total_settlement_amount
+        type: number
+        format: currency
+        description: "The exact money amount for a SINGLE bulk bank transfer. Use this ONLY for threshold filters like 'UTRs over 1000000'."
 
-      - name: settlement_batch_in_last_30_days
-        title: Settlements batch in Last 30 Days
-        sql: "{CUBE}.settlement_date >= now() - interval '30 days'"
-        description: Settlements dated in the last 30 days.
-
+    # -------------------------------------------------------------
+    # MEASURES (The Math Aggregations)
+    # -------------------------------------------------------------
     measures:
-      - name: settlement_batch_count
-        title: Settlement Batch Count
+
+      - name: total_batch_count
+        title: Total Batch Count
         type: count
-        description: Number of settlement batches.
+        description: "The total number of bulk payment batches or UTRs received."
 
-      - name: total_settlement_amount
-        title: Total Settlement Amount
-        sql: total_settlement_amount
+      - name: total_batch_settlement_amount
+        title: Total Batch Settlement Amount
         type: sum
-        description: Total amount settled across batches, in INR.
-
-      - name: avg_settlement_amount
-        title: Avg Settlement Amount
         sql: total_settlement_amount
+        format: currency
+        description: "The total aggregated money received across all bulk bank transfers/UTRs."
+
+      - name: average_batch_settlement_amount
+        title: Average Batch Settlement Amount
         type: avg
-        description: Average settlement amount per batch, in INR.
+        sql: total_settlement_amount
+        format: currency
+        description: "The average value of a bulk bank transfer/UTR from an insurer."

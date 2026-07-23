@@ -14,51 +14,65 @@ views:
           - case_current_status
           - case_created_at
           - hospital_id
+          - is_claim_not_raised_yet
 
       - join_path: hospitalization.claims
         includes:
           - claim_current_status
-          - claim_submitted_at
+          - claim_created_at
           - claim_processed_at
-          - claims_approved_count
-          - claims_need_insurer_side_action_count
-          - denied_claims_count
-          - processed_claims_count
+          - financially_approved_claim_count
+          - pending_insurer_claim_count
+          - denied_claim_count
+          - pending_hospital_action_claim_count
           - total_claim_raised_amount
           - total_claim_approved_amount
-          - avg_claim_raised_amount
-          - avg_claim_approved_amount
-          - max_claim_raised_amount
-          - max_claim_approved_amount
-          - total_unapproved_claim_amount
+          - average_claim_approved_amount
+          - total_claim_shortfall_amount
+          - claim_financial_approval_rate
+          - total_claim_count
+          - is_claim_pending_insurer
+          - is_claim_pending_hospital
+          - raw_claim_raised_amount
+          - raw_claim_approved_amount
+          - converted_to_claim_count
+          - is_claim_unprocessed
 
       - join_path: hospitalization.claim_status_tracking
         includes:
-          - from_status
-          - to_status
-          - turn_around_time_text
-          - remark
-          - claim_status_changed_at
-          - count
-          - avg_turnaround_hours
-          - avg_turnaround_days
-          - max_turnaround_hours
-          - additional_document_required_adr_count
+          - claim_remark_text
+          - claim_document_link
+          - claim_is_query_raised_event
+          - claim_queries_received_count
+          - claim_from_status
+          - claim_to_status
+          - claim_average_transition_tat_hours
+          - claim_average_transition_tat_days
+          - claim_is_tat_sla_breached
+          - claim_raw_transition_tat_hours
+          - claim_raw_transition_tat_days
+
 
       - join_path: hospitalization.settlement_item
         includes:
-          - settlement_count
+          - is_fully_settled
+          - raw_settled_amount
+          - raw_disallowance_amount
+          - average_settled_amount
           - total_settled_amount
-          - total_disallowance_in_settlement
-          - total_settled_preauth_count
-          - avg_settled_amount_in_settlement
+          - settlement_date
+          - total_disallowance_amount
+          - settlement_claim_number
+          - settlement_disallowance_reason
+
 
       - join_path: hospitalization.settlement_item.settlement_batch
         includes:
-          - payment_mode
-          - utr_number
-          - settlement_date
-          - total_settlement_amount
+          - total_batch_count
+          - average_batch_settlement_amount
+          - raw_total_settlement_amount_in_batch
+          - settlement_number
+          - batch_settlement_date
 
       - join_path: hospitalization.policy_provider_configs
         includes:

@@ -1,0 +1,147 @@
+# Cube data model for the pre_auth table.
+#
+# TABLE CONTEXT:
+# This table only contains 4 physical columns: created_at, preauth_status,
+# preauth_raised_amount, and preauth_approved_amount.
+# We extrapolate these 4 columns into a full suite of operational and financial metrics.
+
+cubes:
+  - name: pre_auths
+    title: Pre-Authorizations
+    sql_table: public.pre_auth
+    description: "The core dataset for pre-authorization requests sent to insurers/TPAs."
+
+    # -------------------------------------------------------------
+    # DIMENSIONS (The Filters for the WHERE / GROUP BY clauses)
+    # -------------------------------------------------------------
+    dimensions:
+      # CUBE REQUIREMENT: Cube always requires a primary key, even if not queried.
+      - name: id
+        title: Pre-Auth ID
+        sql: id
+        type: number
+        primary_key: true
+        shown: false  # CRITICAL: Hides this from the LLM
+        description: Internal primary key for the pre-auth record.
+
+      - name: pre_auth_raised_at
+        title: Pre-Auth Raised Date
+        sql: created_at
+        type: time
+        description: >
+          The date the pre-authorization was requested or raised.
+          Use this for any time-based filters like "last month", "this year", or "today".
+
+      - name: pre_auth_current_status
+        title: Pre-Auth Current Status
+        sql: preauth_status
+        type: string
+        description: >
+          The exact workflow status of the pre-auth.
+          CRITICAL FOR FILTERING: Allowed values are EXACTLY one of:
+          'DRAFT', 'SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER',
+          'ADR_NMI', 'APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED',
+          'DENIED', 'ENHANCEMENT_DENIED', 'CANCELLED'.
+
+    # -------------------------------------------------------------
+    # SEGMENTS (The Pre-Packaged Boolean Filters)
+    # -------------------------------------------------------------
+    segments:
+      # --- FINANCIAL TRUTH SEGMENTS ---
+      - name: is_financially_approved
+        title: Is Financially Approved
+        sql: "{CUBE}.preauth_approved_amount > 0"
+        description: "Filter for pre-auths that have actually been approved for money (> 0), regardless of their text status."
+
+      - name: is_partially_approved
+        title: Is Partially Approved
+        sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_approved_amount < {CUBE}.preauth_raised_amount"
+        description: "Filter for pre-auths where the insurer approved less money than the hospital raised."
+
+      - name: is_fully_approved
+        title: Is Fully Approved
+        sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_approved_amount >= {CUBE}.preauth_raised_amount"
+        description: "Filter for pre-auths where the approved amount matches or exceeds the raised amount."
+
+      # --- OPERATIONAL TEXT SEGMENTS ---
+      - name: is_denied
+        title: Is Denied
+        sql: "{CUBE}.preauth_status ILIKE '%DENIED%'"
+        description: "Filter for pre-auths that were completely rejected or denied by the insurer."
+
+      - name: is_pending_insurer_action
+        title: Is Pending Insurer Action
+        sql: "{CUBE}.preauth_status IN ('SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER')"
+        description: "Filter for pre-auths waiting on the insurer to make a decision or reply."
+        
+      - name: is_pending_hospital_action
+        title: Is Pending Hospital Action
+        sql: "{CUBE}.preauth_status IN ('DRAFT', 'ADR_NMI')"
+        description: "Filter for pre-auths waiting on the hospital staff (e.g., drafts or responding to a query/NMI)."
+
+    # -------------------------------------------------------------
+    # MEASURES (The Math for the SELECT clause)
+    # -------------------------------------------------------------
+    measures:
+      # --- VOLUMES (Counts) ---
+      - name: total_preauth_count
+        title: Total Pre-Auth Count
+        type: count
+        description: "The total volume or count of all pre-auth requests."
+
+      - name: financially_approved_count
+        title: Financially Approved Count
+        type: count
+        filters:
+          - sql: "{CUBE}.preauth_approved_amount > 0"
+        description: "Count of pre-auths that successfully received an approved amount greater than 0."
+
+      - name: denied_count
+        title: Denied Count
+        type: count
+        filters:
+          - sql: "{CUBE}.preauth_status ILIKE '%DENIED%'"
+        description: "Count of pre-auths that were denied."
+
+      # --- FINANCIALS (Sums & Averages) ---
+      - name: total_raised_amount
+        title: Total Raised Amount
+        sql: preauth_raised_amount
+        type: sum
+        format: currency
+        description: "The total requested/raised monetary amount for pre-auths."
+
+      - name: total_approved_amount
+        title: Total Approved Amount
+        sql: preauth_approved_amount
+        type: sum
+        format: currency
+        description: "The total monetary amount successfully approved by insurers."
+
+      - name: average_approved_amount
+        title: Average Approved Amount
+        sql: preauth_approved_amount
+        type: avg
+        format: currency
+        filters:
+          - sql: "{CUBE}.preauth_approved_amount > 0" # Only average the ones that got approved!
+        description: "The average money approved per successful pre-auth."
+
+      # --- THE SHORTFALL CALCULATION (The hidden gap) ---
+      - name: total_shortfall_amount
+        title: Total Shortfall Amount
+        sql: "{CUBE}.preauth_raised_amount - {CUBE}.preauth_approved_amount"
+        type: sum
+        format: currency
+        filters:
+          # Critical: Only calculate shortfall on claims that actually got a decision!
+          - sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_raised_amount > {CUBE}.preauth_approved_amount"
+        description: "The total monetary gap or loss (deduction) between what the hospital raised and what the insurer approved on partially approved cases."
+
+      # --- COMPLEX RATIOS ---
+      - name: financial_approval_rate
+        title: Financial Approval Rate
+        sql: "SUM({CUBE}.preauth_approved_amount) / NULLIF(SUM({CUBE}.preauth_raised_amount), 0)"
+        type: number
+        format: percent
+        description: "The percentage of requested money that actually gets approved (Total Approved Amount divided by Total Raised Amount)."

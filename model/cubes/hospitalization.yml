@@ -126,6 +126,13 @@ cubes:
         sql: "{CUBE}.claim_number IS NOT NULL"
         description: Cases that have a claim number assigned.
 
+      - name: is_claim_not_raised_yet
+        title: Is Claim Not Raised Yet
+        sql: >
+          {CUBE}.current_stage = 'PRE_AUTH' 
+          AND {CUBE}.case_status IN ('APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED', 'ENHANCEMENT_DENIED')
+        description: "Filter for cases where the pre-auth is approved but the hospital has not yet moved the case to the final claims stage (unbilled/ghost claims)."
+
     measures:
       - name: cases_in_pre_auth_stage_count
         title: Cases in Pre Auth Stage Count

@@ -1,121 +1,157 @@
-# Cube data model for the `settlement_item` table.
-# Ref: https://docs.cube.dev/docs/data-modeling/cubes
-#
-# One row per settlement LINE (per claim) inside a settlement batch: the settled
-# amount, the disallowance (deduction), and whether it matched a known case.
-# Links to the case via hospitalization_id and to the batch via batch_id. Use for
-# "how much was settled", disallowances, and how many claims got settled.
 cubes:
   - name: settlement_item
-    title: Settlement Item
-    sql_table: public.settlement_item
-    description: >
-      Per-claim settlement lines (the money the insurer actually paid, plus any
-      disallowance/deduction). Use for settled amounts, disallowances, matched vs
-      unmatched lines, and counts of claims/cases that received a settlement.
+    title: Settlement item
+    sql_table: public.settlement_item # Update with your actual schema.table name
+    description: "The final financial settlement data. Use this ONLY when users ask about 'disbursements', 'money received', 'settled amounts', 'disallowances', or 'money hitting the bank'."
 
     joins:
-      - name: hospitalization
-        sql: "{CUBE}.hospitalization_id = {hospitalization}.id"
-        relationship: many_to_one
-      - name: hospitals
-        sql: "{CUBE}.hospital_id = {hospitals}.id"
-        relationship: many_to_one
       - name: settlement_batch
         sql: "{CUBE}.batch_id = {settlement_batch}.id"
         relationship: many_to_one
+      
+      - name: hospitalization
+        sql: "{CUBE}.hospitalization_id = {hospitalization}.id"
+        relationship: many_to_one
 
     dimensions:
+
       - name: id
-        title: ID
+        title: Settlement ID
         sql: id
         type: number
         primary_key: true
-        description: Primary key of the settlement line (bigint).
+        shown: false
 
-      - name: settlement_batch_id
-        title: Settlement Batch ID
+      - name: batch_id
         sql: batch_id
         type: string
-        description: FK to settlement_batch.id — the batch this line belongs to.
+        shown: false
 
       - name: hospitalization_id
-        title: Hospitalization ID
         sql: hospitalization_id
         type: string
-        description: FK to hospitalization.id — the case this settlement line matched (NULL if unmatched).
+        shown: false
+        description: "Links the settlement to the parent hospital admission."
 
       - name: hospital_id
-        title: Hospital ID
         sql: hospital_id
         type: string
-        description: FK to hospitals.id — the tenant hospital.
+        shown: false
 
-      - name: settlement_patient_uhid
-        title: Settlement Patient UHID
+      - name: patient_uhid
         sql: uhid
         type: string
-        description: Unique hospital patient identifier.
+        shown: false
+
+      # --- ATTRIBUTES ---
 
       - name: settlement_claim_number
         title: Settlement Claim Number
         sql: claim_number
         type: string
-        description: Claim number this settlement line is for.
+        description: "The alphanumeric claim reference number associated with this settlement."
 
       - name: settlement_disallowance_reason
         title: Settlement Disallowance Reason
         sql: disallowance_reason
         type: string
-        description: Reason for the disallowance/deduction, if any.
+        description: "Free-text reason provided by the insurer for why money was deducted/disallowed (e.g., 'Non-medical items', 'Implant cost above...')."
 
+      - name: is_matched_flag
+        title: Is Matched Flag
+        sql: is_matched
+        type: boolean
+        description: "A system flag indicating if this settlement record was successfully matched to an existing claim in the database."
 
+      # --- TIMELINE ---
+
+      - name: settlement_date
+        title: Settlement Date
+        sql: settlement_date
+        type: time
+        description: "The exact date and time the settlement was created or the money was disbursed. Use this for 'settlements last month', 'disbursements today', etc."
+
+      # --- ROW-LEVEL MATH (THRESHOLD DIMENSIONS) ---
+
+      - name: raw_settled_amount
+        title: Raw Settled Amount
+        sql: settled_amount
+        type: number
+        format: currency
+        description: "The exact money amount settled for a SINGLE case. Use this ONLY for threshold filters like 'settlements over 50000'."
+
+      - name: raw_disallowance_amount
+        title: Raw Disallowance Amount
+        sql: disallowance
+        type: number
+        format: currency
+        description: "The exact money amount deducted for a SINGLE case. Use this ONLY for threshold filters like 'disallowance greater than 10000'."
+
+    # -------------------------------------------------------------
+    # SEGMENTS (Pre-Packaged AI Filters)
+    # -------------------------------------------------------------
     segments:
-      - name: settlement_with__disallowance
-        title: Settlements with Disallowance
+
+      - name: is_fully_settled
+        title: Is Fully Settled
+        sql: "{CUBE}.disallowance <= 0"
+        description: "Filter for settlements where the hospital received the entire raised amount (zero disallowance)."
+
+      - name: has_disallowance
+        title: Has Disallowance
         sql: "{CUBE}.disallowance > 0"
-        description: Settlement lines with a disallowance/deduction.
-        
-      - name: settlement_in_this_month
-        title: Settlements  in This Month
-        sql: "{CUBE}.created_at >= date_trunc('month', now())"
-        description: Settlement lines recorded since the start of the current month.
+        description: "Filter for settlements that were 'short-paid', 'deducted', or had a disallowance penalty applied by the insurer."
 
-      - name: settlement_in_last_30_days
-        title: Settlements in Last 30 Days
-        sql: "{CUBE}.created_at >= now() - interval '30 days'"
-        description: Settlement lines recorded in the last 30 days.
+      - name: is_unmatched_settlement
+        title: Is Unmatched Settlement
+        sql: "{CUBE}.is_matched = false"
+        description: "Filter for orphaned or unmatched settlement records that failed to automatically link to a hospital case."
 
+    # -------------------------------------------------------------
+    # MEASURES (The Math Aggregations)
+    # -------------------------------------------------------------
     measures:
-      - name: settlement_count
-        title: Settlement Count
-        type: count
-        description: Number of settlement lines.
 
-      - name: total_settled_preauth_count
-        title: Total Settled Preauth Count
-        sql: hospitalization_id
-        type: count_distinct
-        filters:
-          - sql: "{CUBE}.is_matched = true"
-        description: >
-          Number of DISTINCT cases/claims that received a settlement. Use THIS for
-          "how many claims/pre-auths got settled / received a settlement".
+      - name: total_settlement_count
+        title: Total Settlement Count
+        type: count
+        description: "The total volume or count of settlement transactions processed."
+
+      # --- FINANCIALS ---
 
       - name: total_settled_amount
         title: Total Settled Amount
-        sql: settled_amount
         type: sum
-        description: Total amount actually settled (paid) by the insurer, in INR.
+        sql: settled_amount
+        format: currency
+        description: "The total monetary amount actually paid out/disbursed to the hospital."
 
-      - name: total_disallowance_in_settlement
-        title: Total Disallowance
+      - name: total_settlement_raised_amount
+        title: Total Settlement Raised Amount
+        type: sum
+        sql: claim_raised_amount
+        format: currency
+        description: "The total amount originally billed/raised for the claims that have now been settled."
+
+      - name: total_disallowance_amount
+        title: Total Disallowance Amount
+        type: sum
         sql: disallowance
-        type: sum
-        description: Total disallowed/deducted amount across settlement lines, in INR.
+        format: currency
+        description: "The total money lost/deducted during final settlement (Difference between raised amount and settled amount)."
 
-      - name: avg_settled_amount_in_settlement
-        title: Avg Settled Amount in Settlement
-        sql: settled_amount
+      - name: average_settled_amount
+        title: Average Settled Amount
         type: avg
-        description: Average settled amount per line, in INR.
+        sql: settled_amount
+        format: currency
+        description: "The average payout or disbursed amount per settlement."
+
+      # --- PERFORMANCE METRICS ---
+
+      - name: settlement_realization_rate
+        title: Settlement Realization Rate
+        type: number
+        format: percent
+        sql: "SUM({CUBE}.settled_amount) / NULLIF(SUM({CUBE}.claim_raised_amount), 0)"
+        description: "The percentage of billed money that the hospital actually recovered in the bank. Use this for 'yield', 'collection rate', or 'realization percentage'."

@@ -1,173 +1,163 @@
-# Cube data model for the `preauth_status_tracking` table.
-# Ref: https://docs.cube.dev/docs/data-modeling/cubes
-#
-# Status-transition LOG for the PRE-AUTH stage: one row per status change on a
-# case, with the turn-around time (TAT) between the previous and this status,
-# documents shared and a remark. MANY rows per case — use for TAT / timeline /
-# transition questions, NOT for counting cases (that would fan out). Statuses are
-# bare (SUBMITTED, APPROVED, ADR_NMI, ...) like pre_auth.preauth_status.
 cubes:
   - name: preauth_status_tracking
-    title: Preauth Status Tracking
-    sql_table: public.preauth_status_tracking
-    description: >
-      Pre-auth status-change log with turn-around time (insurer/hospital response
-      time) per transition. Use for "how long did X take", timelines, and counts
-      of transitions (e.g. how many ADR queries were raised).
+    title: Pre-Auth Status History
+    sql_table: public.preauth_status_tracking # Update with your actual table name
+    description: "The event log tracking every time a pre-authorization changes status. Use this ONLY for questions about bottlenecks, and counting specific actions (like how many enhancements were raised)."
 
-    joins:
-      - name: hospitalization
-        sql: "{CUBE}.hospitalization_id = {hospitalization}.id"
-        relationship: many_to_one
-      - name: hospitals
-        sql: "{CUBE}.hospital_id = {hospitals}.id"
-        relationship: many_to_one
-
+    # -------------------------------------------------------------
+    # DIMENSIONS (The Filters and Attributes)
+    # -------------------------------------------------------------
     dimensions:
+
       - name: id
-        title: ID
+        title: History Event ID
         sql: id
-        type: number
+        type: string
         primary_key: true
-        description: Primary key of the transition row (bigint).
+        shown: false
 
       - name: hospitalization_id
-        title: Hospitalization ID
-        sql: hospitalization_id
+        sql: hospitalisation_id
         type: string
-        description: FK to hospitalization.id — the case this transition belongs to.
+        shown: false
 
       - name: hospital_id
-        title: Hospital ID
         sql: hospital_id
         type: string
-        description: FK to hospitals.id — the tenant hospital.
+        shown: false
 
-      - name: uhid
-        title: UHID
+      - name: patient_uhid
         sql: uhid
         type: string
-        description: Unique hospital patient identifier.
+        shown: false
 
-      - name: from_status
-        title: From Status
+      # --- TIMELINE ---
+
+      - name: preauth_status_changed_at
+        title: Pre-Auth Status Changed Date
+        sql: created_at
+        type: time
+        description: "The exact date and time this specific pre-auth status transition occurred."
+
+      # --- STATUS CATEGORIES ---
+
+      - name: preauth_from_status
+        title: Previous Pre-Auth Status (From)
         sql: from_status
         type: string
-        description: Status before the change (NULL for the first transition).
+        description: >
+          The state the pre-auth was in BEFORE the change.
+          CRITICAL FOR FILTERING: Allowed values are EXACTLY one of:
+          'DRAFT', 'SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER',
+          'ADR_NMI', 'APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED',
+          'DENIED', 'ENHANCEMENT_DENIED', 'CANCELLED'.
 
-      - name: to_status
-        title: To Status
+      - name: preauth_to_status
+        title: New Pre-Auth Status (To)
         sql: to_status
         type: string
         description: >
-          Status after the change (bare, pre-auth vocabulary): SUBMITTED,
-          ENHANCE_SUBMITTED, ADR_SUBMITTED, RECONSIDER, ADR_NMI, APPROVED,
-          PARTIALLY_APPROVED, ENHANCEMENT_APPROVED, DENIED, ENHANCEMENT_DENIED,
-          CANCELLED, UNKNOWN.
+          The state the pre-auth moved INTO. Use this to find what happened.
+          CRITICAL FOR FILTERING: Allowed values are EXACTLY one of:
+          'DRAFT', 'SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER',
+          'ADR_NMI', 'APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED',
+          'DENIED', 'ENHANCEMENT_DENIED', 'CANCELLED'.
 
-      - name: turnaround_time_text
-        title: Turnaround Time Text
-        sql: turn_around_time_text
+      # THE AI CHEAT-CODE: Combined transition path
+
+      - name: preauth_status_transition_path
+        title: Pre-Auth Status Transition Path
         type: string
-        description: Human-readable turn-around time for this transition (e.g. "1 day 2 min").
+        sql: "CONCAT({CUBE}.from_status, ' -> ', {CUBE}.to_status)"
+        description: "The exact path of the pre-auth status change. Use this to filter for specific journeys, like 'DRAFT -> SUBMITTED' or 'SUBMITTED -> APPROVED'."
 
-      - name: remark
-        title: Remark
+      - name: preauth_remark_text
+        title: Pre-Auth Status Remark
         sql: remark
         type: string
-        description: Free-text remark captured with the transition (e.g. insurer note).
+        description: "Free-text feedback, query reasons, or notes left during the pre-auth status change."
 
-      - name: preauth_status_changed_at
-        title: Pre Auth Status Changed At
-        sql: created_at
-        type: time
-        description: When the transition was recorded — the primary event time.
+      - name: preauth_raw_transition_tat_hours
+        title: Raw Pre-Auth Transition TAT (Hours)
+        type: number
+        sql: >
+          EXTRACT(EPOCH FROM CAST({CUBE}.turn_around_time AS INTERVAL)) / 3600.0
+        description: "The exact time in HOURS it took for a single pre-auth status transition to occur. Use this for threshold filters like 'less than 3 hours'."
 
-    # Segments = named filters for common transition questions.
+      - name: preauth_raw_transition_tat_days
+        title: Raw Pre-Auth Transition TAT (Days)
+        type: number
+        sql: >
+          EXTRACT(EPOCH FROM CAST({CUBE}.turn_around_time AS INTERVAL)) / 86400.0
+        description: "The exact time in DAYS it took for a single pre-auth status transition to occur. Use this for threshold filters like 'less than 2 days'."
+
+      - name: preauth_document_link
+        title: Pre-Auth Supporting Document Link
+        sql: document_link
+        type: string
+        description: "The URL or link to the supporting documents uploaded during this specific pre-auth status change. Use this when users ask to see the files, attachments, or proof."
+
+    # -------------------------------------------------------------
+    # SEGMENTS (Pre-Packaged AI Filters)
+    # -------------------------------------------------------------
     segments:
-      # --- Transition outcome (to_status) ---
-      - name: to_approved
-        title: To Approved
-        sql: "{CUBE}.to_status IN ('APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED')"
-        description: Transitions INTO an approval (full, partial, or enhancement).
-      - name: to_denied
-        title: To Denied
-        sql: "{CUBE}.to_status IN ('DENIED', 'ENHANCEMENT_DENIED')"
-        description: Transitions into a denial.
-      - name: to_submitted
-        title: To Submitted
-        sql: "{CUBE}.to_status = 'SUBMITTED'"
-        description: Initial submission transitions.
-      - name: to_query
-        title: To Query
+
+      - name: preauth_is_enhancement_event
+        title: Pre-Auth Enhancement Event
+        sql: "{CUBE}.to_status IN ('ENHANCE_SUBMITTED', 'ENHANCEMENT_APPROVED', 'ENHANCEMENT_DENIED')"
+        description: "Filter for pre-auth events where an enhancement was requested or a decision on an enhancement was made."
+
+      - name: preauth_is_query_raised_event
+        title: Pre-Auth Query Raised Event
         sql: "{CUBE}.to_status = 'ADR_NMI'"
-        description: Transitions where the insurer raised an ADR / query.
-      - name: to_adr_response
-        title: To ADR Response
-        sql: "{CUBE}.to_status = 'ADR_SUBMITTED'"
-        description: Transitions where the hospital replied to an ADR.
-      - name: to_enhancement
-        title: To Enhancement
-        sql: "{CUBE}.to_status = 'ENHANCE_SUBMITTED'"
-        description: Transitions where an enhancement was submitted.
+        description: "Filter for pre-auth events where the insurance company raised a query/NMI, requiring action from the hospital."
 
-      # --- Content flags ---
-      - name: has_documents
-        title: Has Documents
-        sql: "{CUBE}.document_link IS NOT NULL"
-        description: Transitions that shared one or more documents.
-      - name: has_remark
-        title: Has Remark
-        sql: "{CUBE}.remark IS NOT NULL AND btrim({CUBE}.remark) <> ''"
-        description: Transitions that carry a remark.
-      - name: has_turnaround
-        title: Has Turnaround
-        sql: "{CUBE}.turn_around_time IS NOT NULL"
-        description: Transitions with a recorded turn-around time.
+      - name: preauth_has_supporting_document
+        title: Pre-Auth Has Supporting Document
+        sql: "{CUBE}.document_link IS NOT NULL AND {CUBE}.document_link != ''"
+        description: "Filter for pre-auth status changes that actually have a document attached to them."
 
-      # --- Time (on created_at) ---
-      - name: this_month
-        title: This Month
-        sql: "{CUBE}.created_at >= date_trunc('month', now())"
-        description: Transitions recorded since the start of the current month.
-      - name: last_30_days
-        title: Last 30 Days
-        sql: "{CUBE}.created_at >= now() - interval '30 days'"
-        description: Transitions recorded in the last 30 days.
+      - name: preauth_is_tat_sla_breached
+        title: Pre-Auth TAT SLA Breached
+        # Example SLA: Anything taking longer than 4 hours is a breach. Update the '4' to your business rule!
+        sql: >
+          (EXTRACT(EPOCH FROM CAST({CUBE}.turn_around_time AS INTERVAL)) / 3600.0) > 4
+        description: "Filter for pre-auth status transitions that took too long and breached the 4-hour Service Level Agreement (SLA). Use this for 'delayed', 'breached', or 'slow' transitions."
 
+    # -------------------------------------------------------------
+    # MEASURES (The Math)
+    # -------------------------------------------------------------
     measures:
-      - name: count
-        title: Count
+
+      - name: preauth_total_status_changes_count
+        title: Total Pre-Auth Status Changes Count
         type: count
-        description: Number of status transitions (NOT number of cases).
+        description: "The total number of pre-auth status transitions or events that occurred. This is a count of actions, NOT a count of unique patients."
 
-      - name: avg_turnaround_hours
-        title: Avg Turnaround Hours
-        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
-        type: avg
-        description: Average turn-around time per transition, in hours.
+      - name: preauth_enhancement_raised_count
+        title: Pre-Auth Enhancement Raised Count
+        type: count
+        filters:
+          - sql: "{CUBE}.to_status = 'ENHANCE_SUBMITTED'"
+        description: "The total number of times a pre-auth enhancement was requested by the hospital."
 
-      - name: avg_turnaround_days
-        title: Avg Turnaround Days
-        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 86400.0"
-        type: avg
-        description: Average turn-around time per transition, in days.
-
-      - name: max_turnaround_hours
-        title: Max Turnaround Hours
-        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
-        type: max
-        description: Longest turn-around time, in hours.
-
-      - name: min_turnaround_hours
-        title: Min Turnaround Hours
-        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
-        type: min
-        description: Shortest turn-around time, in hours.
-
-      - name: additional_document_required_adr_count
-        title: Additional Document Required ADR Count
+      - name: preauth_queries_received_count
+        title: Pre-Auth Queries Received Count
         type: count
         filters:
           - sql: "{CUBE}.to_status = 'ADR_NMI'"
-        description: Number of ADR/queries the insurer raised.
+        description: "The total number of pre-auth queries (NMI) raised by the insurer against the hospital."
+
+      - name: preauth_average_transition_tat_days
+        title: Average Pre-Auth Transition TAT (Days)
+        type: avg
+        sql: >
+          EXTRACT(EPOCH FROM CAST({CUBE}.turn_around_time AS INTERVAL)) / 86400.0
+        description: "The average Turn Around Time (TAT) in days for pre-auth status transitions."
+
+      - name: preauth_average_transition_tat_hours
+        title: Average Pre-Auth Transition TAT (Hours)
+        type: avg
+        sql: >
+          EXTRACT(EPOCH FROM CAST({CUBE}.turn_around_time AS INTERVAL)) / 3600.0
+        description: "The average Turn Around Time (TAT) in hours for pre-auth status transitions."

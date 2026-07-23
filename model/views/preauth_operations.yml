@@ -16,35 +16,41 @@ views:
           - hospital_id
           - cases_in_pre_auth_stage_count
           - cases_in_claim_stage_count
+          - is_claim_not_raised_yet
 
       - join_path: hospitalization.pre_auth
         includes:
-          - preauth_current_status
-          - total_preauth_created_count
-          - approved_preauths_count
-          - insurer_side_action_needed_count
-          - denied_count
-          - hospital_side_action_needed_count
+          - pre_auth_current_status
+          - pre_auth_raised_at
+          - is_preauth_pending_insurer_action
+          - is_preauth_pending_hospital_action
+          - is_preauth_denied
+          - total_preauth_count
+          - preauth_denied_count
+          - pending_insurer_preauth_count
+          - pending_hospital_preauth_count
+          - financially_approved_preauth_count
+          - is_preauth_financially_approved
+          - is_preauth_partially_approved
+          - raw_preauth_approved_amount
+          - raw_preauth_raised_amount
           - total_preauth_raised_amount
-          - total_preauth_approved_amount
-          - preauth_total_unapproved_amount
-          - avg_preauth_raised_amount
-          - avg_preauth_approved_amount
-          - highest_preauth_amount_raised
 
       - join_path: hospitalization.preauth_status_tracking
         includes:
-          - from_status
-          - to_status
-          - turnaround_time_text
-          - remark
-          - preauth_status_changed_at
-          - count
-          - avg_turnaround_hours
-          - avg_turnaround_days
-          - max_turnaround_hours
-          - min_turnaround_hours
-          - additional_document_required_adr_count
+          - preauth_remark_text
+          - preauth_document_link
+          - preauth_is_query_raised_event
+          - preauth_enhancement_raised_count
+          - preauth_queries_received_count
+          - preauth_from_status
+          - preauth_to_status
+          - preauth_average_transition_tat_hours
+          - preauth_average_transition_tat_days
+          - preauth_is_tat_sla_breached
+          - preauth_raw_transition_tat_hours
+          - preauth_raw_transition_tat_days
+
 
       - join_path: hospitalization.policy_provider_configs
         includes:

@@ -1,315 +1,217 @@
-# Cube data model for the `claims` table.
-# Ref: https://docs.cube.dev/docs/data-modeling/cubes
-#
-# One row per claim — the CLAIM stage of a case. claims is 1:1 with
-# hospitalization (unique hospitalization_id): a case has at most one claim,
-# raised after the pre-auth stage. Used here as semantic context for an LLM: it
-# describes the claim's columns, its own workflow status, the claimed vs.
-# approved amounts, lifecycle timestamps, and how it relates to the case
-# (hospitalization) and tenant (hospitals).
-#
-# NOTE on status: `claims.status` is CLAIM_-prefixed (CLAIM_SUBMITTED,
-# CLAIM_APPROVED, CLAIM_ADR_NMI, ...), consistent with hospitalization.case_status
-# and claim_status_tracking. The frontend still sends bare outcomes (APPROVED,
-# DENIED) which the controllers prefix before writing this column.
 cubes:
   - name: claims
     title: Claims
     sql_table: public.claims
-    description: >
-      Claims raised to insurers/TPAs after treatment (the CLAIM stage). Exactly
-      one claim per hospitalization case. Tracks the claim's workflow status and
-      the claimed vs. approved amounts, with submitted/processed timestamps.
-
-    joins:
-      - name: hospitalization
-        sql: "{CUBE}.hospitalization_id = {hospitalization}.id"
-        relationship: one_to_one
-      - name: hospitals
-        sql: "{CUBE}.hospital_id = {hospitals}.id"
-        relationship: many_to_one
+    description: "The core dataset for final cashless claims submitted to insurers/TPAs."
 
     dimensions:
       - name: id
-        title: ID
+        title: Claim ID
         sql: id
         type: number
         primary_key: true
-        description: Primary key of the claim row (bigint, auto-increment).
-
-      - name: hospitalization_id
-        title: Hospitalization ID
-        sql: hospitalization_id
-        type: string
-        description: FK to hospitalization.id — the case this claim belongs to (unique; one claim per case).
-
-      - name: hospital_id
-        title: Hospital ID
-        sql: hospital_id
-        type: string
-        description: FK to hospitals.id — the tenant hospital (denormalized from the case).
-
-      - name: patient_uhid
-        title: Patient UHID
-        sql: uhid
-        type: string
-        description: Unique hospital patient identifier (denormalized from the case).
+        shown: false
+        description: Internal primary key.
 
       - name: claim_number
         title: Claim Number
         sql: claim_number
         type: string
-        description: The claim number assigned to this case.
+        description: "The unique alphanumeric identifier for the claim."
+
+      # HIDDEN FOREIGN KEYS
+
+      - name: hospitalization_id
+        title: Hospitalization ID
+        sql: hospitalization_id
+        type: string
+        shown: false
+        description: "Internal ID linking the claim to a specific hospital admission/case."
+
+      - name: hospital_id
+        title: Hospital ID
+        sql: hospital_id
+        type: string
+        shown: false
+        description: "Internal ID for the hospital."
+
+      - name: patient_uhid
+        title: Patient UHID
+        sql: uhid
+        type: string
+        shown: false
+        description: "Internal unique health identifier for the patient."
+
+      # STATUS DIMENSION
 
       - name: claim_current_status
         title: Claim Current Status
-        sql: status
+        sql: status # Assuming the database column is named 'status'
         type: string
         description: >
-          The claim's workflow status, CLAIM_-prefixed (consistent with
-          hospitalization.case_status / claim_status_tracking). Complete set of
-          possible values: CLAIM_SUBMITTED (default; sent to insurer),
-          CLAIM_ADR_SUBMITTED (replied to an insurer query), CLAIM_RECONSIDER (in
-          the reconsideration flow), CLAIM_ADR_NMI (insurer raised a query / needs
-          more info), CLAIM_APPROVED, CLAIM_PARTIALLY_APPROVED, CLAIM_DENIED
-          (outcomes), and CLAIM_UNKNOWN (fallback when an outcome could not be
-          classified).
+          The exact workflow status of the claim.
+          CRITICAL FOR FILTERING: Allowed values are EXACTLY one of:
+          'CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER',
+          'CLAIM_ADR_NMI', 'CLAIM_APPROVED', 'CLAIM_PARTIALLY_APPROVED',
+          'CLAIM_DENIED'.
 
-      - name: claim_submitted_at
-        title: Claim Submitted At
+      # TIMELINE
+
+      - name: claim_created_at
+        title: Claim Created Date
         sql: submitted_at
         type: time
-        description: >
-          When the claim was submitted to the insurer — the PRIMARY event time.
-          Use this as the query's timeDimension for time-range/trend questions:
-          pass a dateRange (e.g. "this month", "last 30 days", "year to date", or
-          an explicit [from, to]) and a granularity (day/week/month/quarter/year).
+        description: "The date the final claim was created/submitted/raised to the insurance company."
 
       - name: claim_processed_at
-        title: Claim Processed At
+        title: Claim Processed Date
         sql: processed_at
         type: time
-        description: >
-          When the claim was decided (approved/partially/denied). NULL while the
-          claim is still open/awaiting a decision.
+        description: "The date the insurance company processed and made a decision on the claim."
 
-      - name: claim_raised_at
-        title: Claim Raised At
-        sql: created_at
-        type: time
-        description: When the claim row was created.
+      # ROW-LEVEL MATH (THRESHOLD DIMENSIONS)
 
-    # Segments = named, reusable filters mapping plain questions to slices.
-    # Ref: https://docs.cube.dev/docs/data-modeling/segments
+      - name: raw_claim_raised_amount
+        title: Raw Claim Raised Amount
+        sql: claimed_amount
+        type: number
+        format: currency
+        description: "The exact money amount billed/raised for a single claim. Use this ONLY for threshold filters like 'claims billed more than 50000'."
+
+      - name: raw_claim_approved_amount
+        title: Raw Claim Approved Amount
+        sql: approved_amount
+        type: number
+        format: currency
+        description: "The exact money amount approved for a single claim. Use this ONLY for threshold filters like 'claim approved for less than 10000'."
+
+      - name: raw_claim_approval_ratio
+        title: Raw Claim Approval Ratio
+        type: number
+        format: percent
+        sql: "{CUBE}.approved_amount / NULLIF({CUBE}.claimed_amount, 0)"
+        description: "The percentage of money approved for a SINGLE individual claim. Use this to filter for cases that were 'underpaid' or 'approved for less than 50%'."
+
     segments:
-      # --- Status: awaiting the insurer (in-flight) -------------------------
-      - name: claims_in_submitted_status
-        title: Claims In Submitted Status
-        sql: "{CUBE}.status = 'CLAIM_SUBMITTED'"
-        description: Claims submitted to the insurer/TPA, awaiting a decision.
+      # FINANCIAL TRUTH SEGMENTS
 
-      - name: claims_in_adr_submitted_status
-        title: Claims In ADR Submitted Status
-        sql: "{CUBE}.status = 'CLAIM_ADR_SUBMITTED'"
-        description: >
-          ADR reply submitted — the hospital has responded to the insurer's
-          additional-document / more-info request and is awaiting a decision.
+      - name: is_claim_financially_approved
+        title: Is Claim Financially Approved
+        sql: "{CUBE}.approved_amount > 0"
+        description: "Filter for claims that have actually been approved for money (> 0)."
 
-      - name: claims_in_reconsideration_status
-        title: Claims In Reconsideration Status
-        sql: "{CUBE}.status = 'CLAIM_RECONSIDER'"
-        description: Claims in the reconsideration flow after a denial.
-
-      - name: claims_waiting_for_insurer_decision
-        title: Claims Waiting for Insurer Decision
-        sql: "{CUBE}.status IN ('CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER')"
-        description: >
-          Awaiting insurer response — submitted, ADR reply, or reconsideration
-          but not yet decided.
-
-      # --- Status: action needed by the hospital ----------------------------
-      - name: claims_need_additional_documents_submission
-        title: Claims Need Additional Documents Submission
-        sql: "{CUBE}.status = 'CLAIM_ADR_NMI'"
-        description: >
-          Insurer raised an ADR / query (Need More Information) — the hospital
-          must supply additional documents/details before it can proceed.
-
-      - name: claims_need_hospital_action
-        title: Claims Need Hospital Action
-        sql: "{CUBE}.status IN ('CLAIM_ADR_NMI', 'CLAIM_DENIED')"
-        description: Needs hospital action — an open query or a denial to respond to.
-
-      # --- Status: rejection -------------------------------------------------
-      - name: denied_claims
-        title: Denied Claims
-        sql: "{CUBE}.status = 'CLAIM_DENIED'"
-        description: Denied claims.
-
-      # NOTE: there is no `cancelled` segment here — cancellation is recorded on
-      # the case (hospitalization.case_status = 'CANCELLED'), NOT on claims.status.
-      # To find claims of cancelled cases, filter via the hospitalization join.
-
-      # --- Approval degree (amount-based) -----------------------------------
-      - name: fully_approved_claims
-        title: Fully Approved Claims
-        sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount >= {CUBE}.claimed_amount"
-        description: Approved amount covers the full claimed amount (approved >= claimed).
-
-      - name: claims_with_partially_approved_amount
-        title: Claims With Partially Approved Amount
+      - name: is_claim_partially_approved
+        title: Is Claim Partially Approved
         sql: "{CUBE}.approved_amount > 0 AND {CUBE}.approved_amount < {CUBE}.claimed_amount"
-        description: Approved for some money but less than claimed (0 < approved < claimed).
+        description: "Filter for claims where the insurer approved less money than the hospital billed (shortfalls)."
 
-      - name: claims_with_approved_amount
-        title: Claims With Approved Amount
-        sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount > 0"
-        description: Any approval — a non-zero approved amount on record, regardless of status.
+      # OPERATIONAL TEXT SEGMENTS
 
-      - name: claims_without_approved_amount
-        title: Claims Without Approved Amount
-        sql: "{CUBE}.approved_amount IS NULL"
-        description: No approved amount recorded yet.
+      - name: is_claim_pending_insurer
+        title: Is Claim Pending Insurer Action
+        sql: "{CUBE}.status IN ('CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER')"
+        description: "Filter for claims currently waiting on the insurer to make a decision or reply."
 
-      # --- Processing & value -----------------------------------------------
-      - name: processed_claims
-        title: Processed Claims
-        sql: "{CUBE}.processed_at IS NOT NULL"
-        description: Claims that have been decided (processed_at is set).
+      - name: is_claim_pending_hospital
+        title: Is Claim Pending Hospital Action
+        sql: "{CUBE}.status = 'CLAIM_ADR_NMI'"
+        description: "Filter for claims stuck waiting for hospital staff to reply to a query (NMI / Need More Information)."
 
-      - name: not_processed_claims
-        title: Not Processed Claims
+      - name: is_claim_denied
+        title: Is Claim Denied
+        sql: "{CUBE}.status = 'CLAIM_DENIED'"
+        description: "Filter for final claims that were completely rejected or denied by the insurer."
+      
+      - name: is_claim_fully_approved
+        title: Is Claim Fully Approved
+        sql: "{CUBE}.approved_amount >= {CUBE}.claimed_amount"
+        description: "Filter for claims where the insurer approved 100% (or more) of the billed amount."
+
+      - name: is_claim_unprocessed
+        title: Is Claim Unprocessed
         sql: "{CUBE}.processed_at IS NULL"
-        description: Claims not yet decided (processed_at is null).
-
-      - name: claims_with_more_rasied_amount
-        title: Claims With More Raised Amount
-        sql: "{CUBE}.claimed_amount >= 100000"
-        description: Big-ticket claims (claimed amount >= INR 1,00,000).
-
-      # --- Time-based (relative, on submitted_at) ---------------------------
-      # Convenience shortcuts for common relative ranges. For arbitrary/explicit
-      # ranges, prefer the submitted_at timeDimension with a dateRange instead.
-      - name: claims_submitted_today
-        title: Claims Submitted Today
-        sql: "{CUBE}.submitted_at >= date_trunc('day', now())"
-        description: Claims submitted today.
-
-      - name: claims_submitted_this_week
-        title: Claims Submitted This Week
-        sql: "{CUBE}.submitted_at >= date_trunc('week', now())"
-        description: Claims submitted since the start of the current week (Mon).
-
-      - name: claims_submitted_this_month
-        title: Claims Submitted This Month
-        sql: "{CUBE}.submitted_at >= date_trunc('month', now())"
-        description: Claims submitted since the start of the current month.
-
-      - name: claims_submitted_this_year
-        title: Claims Submitted This Year
-        sql: "{CUBE}.submitted_at >= date_trunc('year', now())"
-        description: Claims submitted since the start of the current year (year to date).
-
-      - name: claims_submitted_last_7_days
-        title: Claims Submitted Last 7 Days
-        sql: "{CUBE}.submitted_at >= now() - interval '7 days'"
-        description: Claims submitted in the last 7 days.
-
-      - name: claims_submitted_last_30_days
-        title: Claims Submitted Last 30 Days
-        sql: "{CUBE}.submitted_at >= now() - interval '30 days'"
-        description: Claims submitted in the last 30 days.
-
-      - name: claims_submitted_last_90_days
-        title: Claims Submitted Last 90 Days
-        sql: "{CUBE}.submitted_at >= now() - interval '90 days'"
-        description: Claims submitted in the last 90 days.
+        description: "Filter for claims that are still open and have no decision date."
 
     measures:
-      - name: total_claim_raised_count
-        title: Total Claim Raised Count
-        type: count
-        description: Number of claims.
+      # VOLUMES (Counts)
 
-      - name: preauth_count_that_converted_to_claims
-        title: Preauth Count That Converted To Claims
+      - name: total_claim_count
+        title: Total Claim Count
         type: count
-        description: >
-          Number of PRE-AUTHS CONVERTED INTO CLAIMS. A claim is raised only after
-          a case completes pre-auth, and there is exactly one claim per case — so a
-          claim existing IS a pre-auth→claim conversion. Use THIS for any
-          "pre-auths converted to claims" / "conversions" question (do NOT use
-          pre_auth approval segments). For a time window, filter on submitted_at
-          or created_at — the conversion happens when the claim is raised.
+        description: "The total volume or count of all claims submitted."
 
-      - name: claims_approved_count
-        title: Claims Approved Count
+      - name: financially_approved_claim_count
+        title: Financially Approved Claim Count
         type: count
         filters:
-          - sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.approved_amount > 0"
-        description: Number of claims with a non-zero approved amount on record.
+          - sql: "{CUBE}.approved_amount > 0"
+        description: "Count of claims that successfully received an approved amount greater than 0."
 
-      - name: claims_need_insurer_side_action_count
-        title: Claims Need Insurer Side Action Count
+      - name: pending_insurer_claim_count
+        title: Pending Insurer Claim Count
         type: count
         filters:
           - sql: "{CUBE}.status IN ('CLAIM_SUBMITTED', 'CLAIM_ADR_SUBMITTED', 'CLAIM_RECONSIDER')"
-        description: Number of claims awaiting an insurer decision.
+        description: "The number of claims currently sitting with the insurer awaiting a decision."
 
-      - name: denied_claims_count
-        title: Denied Claims Count
+      - name: pending_hospital_action_claim_count
+        title: Pending Hospital Action Claim Count
+        type: count
+        filters:
+          - sql: "{CUBE}.status = 'CLAIM_ADR_NMI'"
+        description: "The number of claims stuck waiting for the hospital to provide more info."
+
+      - name: denied_claim_count
+        title: Denied Claim Count
         type: count
         filters:
           - sql: "{CUBE}.status = 'CLAIM_DENIED'"
-        description: Number of denied claims.
+        description: "The total count of final claims that were denied."
 
-      - name: processed_claims_count
-        title: Processed Claims Count
-        type: count
-        filters:
-          - sql: "{CUBE}.processed_at IS NOT NULL"
-        description: Number of claims that have been decided.
+      # FINANCIALS (Sums & Averages)
 
       - name: total_claim_raised_amount
         title: Total Claim Raised Amount
         sql: claimed_amount
         type: sum
-        description: Total claimed amount across claims, in INR.
+        format: currency
+        description: "The total monetary amount billed/raised for final claims."
 
       - name: total_claim_approved_amount
         title: Total Claim Approved Amount
         sql: approved_amount
         type: sum
-        description: Total approved amount across claims, in INR.
+        format: currency
+        description: "The total monetary amount successfully approved by insurers for final claims."
 
-      - name: avg_claim_raised_amount
-        title: Avg Claim Raised Amount
-        sql: claimed_amount
-        type: avg
-        description: Average claimed amount per claim, in INR.
-
-      - name: avg_claim_approved_amount
-        title: Avg Claim Approved Amount
+      - name: average_claim_approved_amount
+        title: Average Claim Approved Amount
         sql: approved_amount
         type: avg
-        description: Average approved amount per claim, in INR.
-
-      - name: max_claim_raised_amount
-        title: Max Claim Raised Amount
-        sql: claimed_amount
-        type: max
-        description: Highest single claimed amount on any one claim, in INR (use for "highest/largest single claim").
-
-      - name: max_claim_approved_amount
-        title: Max Claim Approved Amount
-        sql: approved_amount
-        type: max
-        description: Highest single approved amount on any one claim, in INR.
-
-      - name: total_unapproved_claim_amount
-        title: Total Unapproved Claim Amount
-        sql: "({CUBE}.claimed_amount - {CUBE}.approved_amount)"
-        type: sum
+        format: currency
         filters:
-          - sql: "{CUBE}.approved_amount IS NOT NULL AND {CUBE}.claimed_amount > {CUBE}.approved_amount"
-        description: Total unapproved gap (claimed minus approved) across short-paid claims, in INR.
+          - sql: "{CUBE}.approved_amount > 0"
+        description: "The average money approved per successful claim."
+
+      - name: total_claim_shortfall_amount
+        title: Total Claim Shortfall Amount
+        sql: "{CUBE}.claimed_amount - {CUBE}.approved_amount"
+        type: sum
+        format: currency
+        filters:
+          - sql: "{CUBE}.approved_amount > 0 AND {CUBE}.claimed_amount > {CUBE}.approved_amount"
+        description: "The monetary gap or loss between what the hospital billed and the insurer approved on partially approved claims."
+
+      - name: claim_financial_approval_rate
+        title: Claim Financial Approval Rate
+        sql: "SUM({CUBE}.approved_amount) / NULLIF(SUM({CUBE}.claimed_amount), 0)"
+        type: number
+        format: percent
+        description: "The percentage of billed money that actually gets approved across the hospital." 
+
+      - name: converted_to_claim_count
+        title: Preauths Converted To Claims Count
+        type: count
+        description: >
+          The total number of pre-authorizations that successfully moved or converted to the final claims stage. 
+          Use this whenever a user asks "how many moved to claims," "how many converted," or "pre-auth to claim conversion."

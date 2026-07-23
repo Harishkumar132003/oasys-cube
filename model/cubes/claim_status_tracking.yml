@@ -1,165 +1,167 @@
-# Cube data model for the `claim_status_tracking` table.
-# Ref: https://docs.cube.dev/docs/data-modeling/cubes
-#
-# Status-transition LOG for the CLAIM stage: one row per claim status change, with
-# turn-around time (TAT), documents and a remark. MANY rows per case — use for
-# TAT / timeline / transition questions, NOT for counting cases. Statuses are
-# CLAIM_-prefixed (CLAIM_SUBMITTED, CLAIM_APPROVED, ...) like claims.status.
 cubes:
   - name: claim_status_tracking
-    title: Claim Status Tracking
-    sql_table: public.claim_status_tracking
-    description: >
-      Claim status-change log with turn-around time per transition. Use for "how
-      long did the claim take", claim timelines, and counts of claim transitions.
+    title: Claims Status History
+    sql_table: public.claim_status_tracking # Update with your actual table name
+    description: "The event log tracking every time a final claim changes status. Use this ONLY for questions about bottlenecks, query events, TAT, and counting specific actions on claims."
 
-    joins:
-      - name: hospitalization
-        sql: "{CUBE}.hospitalization_id = {hospitalization}.id"
-        relationship: many_to_one
-      - name: hospitals
-        sql: "{CUBE}.hospital_id = {hospitals}.id"
-        relationship: many_to_one
-
+    # -------------------------------------------------------------
+    # DIMENSIONS (The Filters and Attributes)
+    # -------------------------------------------------------------
     dimensions:
+
+      # --- HIDDEN IDS ---
+
       - name: id
-        title: ID
+        title: History Event ID
         sql: id
-        type: number
+        type: string
         primary_key: true
-        description: Primary key of the transition row (bigint).
+        shown: false
 
       - name: hospitalization_id
-        title: Hospitalization ID
         sql: hospitalization_id
         type: string
-        description: FK to hospitalization.id — the case this transition belongs to.
+        shown: false
 
       - name: hospital_id
-        title: Hospital ID
         sql: hospital_id
         type: string
-        description: FK to hospitals.id — the tenant hospital.
+        shown: false
 
-      - name: uhid
-        title: UHID
+      - name: patient_uhid
         sql: uhid
         type: string
-        description: Unique hospital patient identifier.
+        shown: false
 
       - name: claim_number
-        title: Claim Number
         sql: claim_number
         type: string
-        description: The claim number for this case.
+        shown: false
+        description: "The claim number associated with this specific history event."
 
-      - name: from_status
-        title: From Status
+      - name: email_id
+        sql: email_id
+        type: number
+        shown: false
+        description: "The ID of the email associated with this status transition."
+
+      # --- TIMELINE ---
+
+      - name: claim_status_changed_at
+        title: Claim Status Changed Date
+        sql: created_at
+        type: time
+        description: "The exact date and time this specific claim status transition occurred."
+
+      # --- STATUS CATEGORIES ---
+
+      - name: claim_from_status
+        title: Previous Claim Status (From)
         sql: from_status
         type: string
-        description: Status before the change, CLAIM_-prefixed (NULL for the first transition).
+        description: >
+          The state the claim was in BEFORE the change.
+          CRITICAL FOR FILTERING: Allowed values include
+          'CLAIM_SUBMITTED', 'CLAIM_APPROVED',
+          'CLAIM_DENIED', 'CLAIM_ADR_NMI', etc.
 
-      - name: to_status
-        title: To Status
+      - name: claim_to_status
+        title: New Claim Status (To)
         sql: to_status
         type: string
         description: >
-          Status after the change, CLAIM_-prefixed: CLAIM_SUBMITTED,
-          CLAIM_ADR_SUBMITTED, CLAIM_ADR_NMI, CLAIM_APPROVED,
-          CLAIM_PARTIALLY_APPROVED, CLAIM_DENIED, CLAIM_CANCELLED.
+          The state the claim moved INTO. Use this to find what happened.
+          CRITICAL FOR FILTERING: Allowed values include
+          'CLAIM_SUBMITTED', 'CLAIM_APPROVED',
+          'CLAIM_DENIED', 'CLAIM_ADR_NMI', etc.
 
-      - name: turn_around_time_text
-        title: Turnaround Time Text
-        sql: turn_around_time_text
+      # THE AI CHEAT-CODE: Combined transition path
+
+      - name: claim_status_transition_path
+        title: Claim Status Transition Path
         type: string
-        description: Human-readable turn-around time for this transition.
+        sql: "CONCAT({CUBE}.from_status, ' -> ', {CUBE}.to_status)"
+        description: "The exact path of the claim status change. Use this to filter for specific journeys, like 'CLAIM_SUBMITTED -> CLAIM_APPROVED'."
 
-      - name: remark
-        title: Remark
+      - name: claim_remark_text
+        title: Claim Status Remark
         sql: remark
         type: string
-        description: Free-text remark captured with the transition.
+        description: "Free-text feedback, query reasons, or notes left during the claim status change."
 
-      - name: claim_status_changed_at
-        title: Claim Status Changed At
-        sql: created_at
-        type: time
-        description: When the transition was recorded — the primary event time.
+      # --- DOCUMENTS ---
 
-    segments:
-      # --- Transition outcome (to_status, CLAIM_-prefixed) ---
-      - name: to_approved
-        title: To Approved
-        sql: "{CUBE}.to_status IN ('CLAIM_APPROVED', 'CLAIM_PARTIALLY_APPROVED')"
-        description: Transitions into a claim approval (full or partial).
-      - name: to_submitted
-        title: To Submitted
-        sql: "{CUBE}.to_status = 'CLAIM_SUBMITTED'"
-        description: Claim submission transitions.
-      - name: to_query
-        title: To Query
-        sql: "{CUBE}.to_status = 'CLAIM_ADR_NMI'"
-        description: Transitions where the insurer raised an ADR / query on the claim.
-      - name: to_adr_response
-        title: To ADR Response
-        sql: "{CUBE}.to_status = 'CLAIM_ADR_SUBMITTED'"
-        description: Transitions where the hospital replied to a claim ADR.
-      - name: to_cancelled
-        title: To Cancelled
-        sql: "{CUBE}.to_status = 'CLAIM_CANCELLED'"
-        description: Claim cancellation transitions.
+      - name: claim_document_link
+        title: Claim Supporting Document Link
+        sql: "document_link->>0" # Assuming it's a JSON array based on the image, extract the first link. Adjust if it's a plain string.
+        type: string
+        description: "The URL or link to the supporting documents uploaded during this specific claim status change. Use this when users ask to see the files, attachments, or proof."
 
-      # --- Content flags ---
-      - name: has_documents
-        title: Has Documents
-        sql: "{CUBE}.document_link IS NOT NULL"
-        description: Transitions that shared one or more documents.
-      - name: has_remark
-        title: Has Remark
-        sql: "{CUBE}.remark IS NOT NULL AND btrim({CUBE}.remark) <> ''"
-        description: Transitions that carry a remark.
-      - name: has_turnaround
-        title: Has Turnaround
-        sql: "{CUBE}.turn_around_time IS NOT NULL"
-        description: Transitions with a recorded turn-around time.
+      # --- TAT DIMENSIONS (For Filtering) ---
 
-      # --- Time (on created_at) ---
-      - name: this_month
-        title: This Month
-        sql: "{CUBE}.created_at >= date_trunc('month', now())"
-        description: Transitions recorded since the start of the current month.
-      - name: last_30_days
-        title: Last 30 Days
-        sql: "{CUBE}.created_at >= now() - interval '30 days'"
-        description: Transitions recorded in the last 30 days.
-
-    measures:
-      - name: count
-        title: Count
-        type: count
-        description: Number of claim status transitions (NOT number of cases/claims).
-
-      - name: avg_turnaround_hours
-        title: Avg Turnaround Hours
+      - name: claim_raw_transition_tat_hours
+        title: Raw Claim Transition TAT (Hours)
+        type: number
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
-        type: avg
-        description: Average claim turn-around time per transition, in hours.
+        description: "The exact time in HOURS it took for a single claim status transition to occur. Use this ONLY for threshold filters like 'less than 3 hours'."
 
-      - name: avg_turnaround_days
-        title: Avg Turnaround Days
+      - name: claim_raw_transition_tat_days
+        title: Raw Claim Transition TAT (Days)
+        type: number
         sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 86400.0"
-        type: avg
-        description: Average claim turn-around time per transition, in days.
+        description: "The exact time in DAYS it took for a single claim status transition to occur. Use this ONLY for threshold filters like 'less than 2 days'."
 
-      - name: max_turnaround_hours
-        title: Max Turnaround Hours
-        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
-        type: max
-        description: Longest claim turn-around time, in hours.
+    # -------------------------------------------------------------
+    # SEGMENTS (Pre-Packaged AI Filters)
+    # -------------------------------------------------------------
+    segments:
 
-      - name: additional_document_required_adr_count
-        title: Additional Document Required ADR Count
+      - name: claim_is_query_raised_event
+        title: Claim Query Raised Event
+        sql: "{CUBE}.to_status = 'CLAIM_ADR_NMI'"
+        description: "Filter for claim events where the insurance company raised a query/NMI against the final claim, requiring action from the hospital."
+
+      - name: claim_has_supporting_document
+        title: Claim Has Supporting Document
+
+        # Checking jsonb length if it's an array, or IS NOT NULL if it's a string/object
+        sql: "jsonb_array_length({CUBE}.document_link) > 0"
+        description: "Filter for claim status changes that actually have a document attached to them."
+
+      - name: claim_is_tat_sla_breached
+        title: Claim TAT SLA Breached
+
+        # Example SLA: Anything taking longer than 48 hours (2 days) is a breach. Update to your business rule!
+        sql: "(EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0) > 48"
+        description: "Filter for claim status transitions that took too long and breached the 48-hour Service Level Agreement (SLA). Use this for 'delayed', 'breached', or 'slow' transitions."
+
+    # -------------------------------------------------------------
+    # MEASURES (The Math)
+    # -------------------------------------------------------------
+    measures:
+
+      - name: claim_total_status_changes_count
+        title: Total Claim Status Changes Count
+        type: count
+        description: "The total number of claim status transitions or events that occurred. This is a count of actions, NOT a count of unique patients."
+
+      - name: claim_queries_received_count
+        title: Claim Queries Received Count
         type: count
         filters:
           - sql: "{CUBE}.to_status = 'CLAIM_ADR_NMI'"
-        description: Number of ADR/queries the insurer raised on claims.
+        description: "The total number of queries (NMI) raised by the insurer against the hospital for final claims."
+
+      # --- TAT MEASURES (For Aggregation) ---
+
+      - name: claim_average_transition_tat_hours
+        title: Average Claim Transition TAT (Hours)
+        type: avg
+        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 3600.0"
+        description: "The average Turn Around Time (TAT) in hours for claim status transitions. Use this whenever a user asks for 'average speed', 'average time taken', or 'average TAT'."
+
+      - name: claim_average_transition_tat_days
+        title: Average Claim Transition TAT (Days)
+        type: avg
+        sql: "EXTRACT(EPOCH FROM {CUBE}.turn_around_time) / 86400.0"
+        description: "The average Turn Around Time (TAT) in days for claim status transitions."

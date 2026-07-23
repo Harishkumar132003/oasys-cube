@@ -1,17 +1,16 @@
-# Cube data model for the `pre_auth` table.
-# One row per pre-authorization form (always the PRE_AUTH stage — claim-stage
-# data lives in other tables). Used here as semantic context for an LLM: it
-# describes the pre-auth table's columns, their meaning, the amounts that can
-# be aggregated, and how it relates to the case (hospitalization) and tenant
-# (hospitals).
+# Cube data model for the pre_auth table.
+#
+# TABLE CONTEXT:
+# This table only contains 4 physical columns: created_at, preauth_status,
+# preauth_raised_amount, and preauth_approved_amount.
+# We extrapolate these 4 columns into a full suite of operational and financial metrics.
+
 cubes:
   - name: pre_auth
-    title: Pre Auth
+    title: Pre-Authorizations
     sql_table: public.pre_auth
-    description: >
-      Pre-authorization requests raised to insurers/TPAs before treatment.
-      Each row belongs to one hospitalization case and one hospital. Tracks the
-      pre-auth workflow status and the requested vs. approved amounts.
+    description: "The core dataset for pre-authorization requests sent to insurers/TPAs."
+
 
     joins:
       - name: hospitalization
@@ -21,13 +20,18 @@ cubes:
         sql: "{CUBE}.hospital_id = {hospitals}.id"
         relationship: many_to_one
 
+    # -------------------------------------------------------------
+    # DIMENSIONS (The Filters for the WHERE / GROUP BY clauses)
+    # -------------------------------------------------------------
     dimensions:
+      # CUBE REQUIREMENT: Cube always requires a primary key, even if not queried.
       - name: id
-        title: ID
+        title: Pre-Auth ID
         sql: id
         type: number
         primary_key: true
-        description: Primary key of the pre-auth row (bigint, auto-increment).
+        shown: false  # CRITICAL: Hides this from the LLM
+        description: Internal primary key for the pre-auth record.
 
       - name: hospitalization_id
         title: Hospitalization ID
@@ -41,239 +45,151 @@ cubes:
         type: string
         description: FK to hospitals.id — the tenant hospital (denormalized from the case).
 
-      - name: preauth_current_status
-        title: Preauth Current Status
-        sql: preauth_status
-        type: string
-        description: >
-          Pre-auth workflow status, mirrored from the case (hospitalization.case_status)
-          while at the PRE_AUTH stage then frozen once the claim is raised.
-          Complete set of possible values: DRAFT (not sent yet); SUBMITTED,
-          ENHANCE_SUBMITTED, ADR_SUBMITTED, RECONSIDER (awaiting the insurer);
-          ADR_NMI (insurer raised a query / needs more info); APPROVED,
-          PARTIALLY_APPROVED, ENHANCEMENT_APPROVED (approvals); DENIED,
-          ENHANCEMENT_DENIED (rejections); CANCELLED; and UNKNOWN (fallback
-          when an outcome could not be classified).
-
-      - name: preauth_created_at
-        title: Pre Auth Created At
+      - name: pre_auth_raised_at
+        title: Pre-Auth Raised Date
         sql: created_at
         type: time
         description: >
-          When the pre-auth was created — the PRIMARY event time. Use this as the
-          query's timeDimension for any time-range or trend question: pass a
-          dateRange (e.g. "this month", "last 7 days", "last 30 days", "year to
-          date", or an explicit [from, to]) and a granularity (day/week/month/
-          quarter/year) to bucket results over time.
+          The date the pre-authorization was requested or raised.
+          Use this for any time-based filters like "last month", "this year", or "today".
 
+      - name: pre_auth_current_status
+        title: Pre-Auth Current Status
+        sql: preauth_status
+        type: string
+        description: >
+          The exact workflow status of the pre-auth.
+          CRITICAL FOR FILTERING: Allowed values are EXACTLY one of:
+          'DRAFT', 'SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER',
+          'ADR_NMI', 'APPROVED', 'PARTIALLY_APPROVED', 'ENHANCEMENT_APPROVED',
+          'DENIED', 'ENHANCEMENT_DENIED', 'CANCELLED'.
 
-    # Segments = named, reusable filters. They let an LLM/query map a plain
-    # question ("how many pending pre-auths?") to a predefined slice.
+      - name: raw_preauth_approved_amount
+        title: Raw Approved Amount
+        sql: preauth_approved_amount
+        type: number
+        format: currency
+        description: "The exact money amount approved for a single pre-auth request. Use this ONLY for greater than/less than threshold filters like 'amount above 40000'."
+
+      - name: raw_preauth_raised_amount
+        title: Raw preauth Raised Amount
+        sql: preauth_raised_amount
+        type: number
+        format: currency
+        description: "The exact money amount requested for a single pre-auth. Use this ONLY for greater than/less than threshold filters like 'requested more than 100000'."
+    # -------------------------------------------------------------
+    # SEGMENTS (The Pre-Packaged Boolean Filters)
+    # -------------------------------------------------------------
     segments:
-      - name: draft_preauths
-        title: Draft Preauths
-        sql: "{CUBE}.preauth_status = 'DRAFT'"
-        description: Unfinished pre-auths, not yet submitted to the insurer.
+      # --- FINANCIAL TRUTH SEGMENTS ---
+      - name: is_preauth_financially_approved
+        title: Is Preauth Financially Approved
+        sql: "{CUBE}.preauth_approved_amount > 0"
+        description: "Filter for pre-auths that have actually been approved for money (> 0), regardless of their text status."
 
-      # --- Status: awaiting the insurer (in-flight) -------------------------
-      - name: submitted_preauths
-        title: Submitted Preauths
-        sql: "{CUBE}.preauth_status = 'SUBMITTED'"
-        description: Initial pre-auth requests submitted to the insurer/TPA.
+      - name: is_preauth_partially_approved
+        title: Is Preauth Partially Approved
+        sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_approved_amount < {CUBE}.preauth_raised_amount"
+        description: "Filter for pre-auths where the insurer approved less money than the hospital raised."
 
-      - name: enhancement_submitted_preauths
-        title: Enhancement Submitted Preauths
-        sql: "{CUBE}.preauth_status = 'ENHANCE_SUBMITTED'"
-        description: Enhancement (additional-amount) requests submitted, awaiting decision.
+      - name: is_preauth_fully_approved
+        title: Is Preauth Fully Approved
+        sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_approved_amount >= {CUBE}.preauth_raised_amount"
+        description: "Filter for pre-auths where the approved amount matches or exceeds the raised amount."
 
-      - name: adr_submitted_preauths
-        title: ADR Submitted Preauths
-        sql: "{CUBE}.preauth_status = 'ADR_SUBMITTED'"
-        description: >
-          ADR reply submitted — the hospital has responded to the insurer's
-          additional-document / more-info request and is awaiting a decision.
+      # --- OPERATIONAL TEXT SEGMENTS ---
+      - name: is_preauth_denied
+        title: Is Preauth Denied
+        sql: "{CUBE}.preauth_status ILIKE '%DENIED%'"
+        description: "Filter for pre-auths that were completely rejected or denied by the insurer."
 
-      - name: reconsideration_preauths
-        title: Reconsideration Preauths
-        sql: "{CUBE}.preauth_status = 'RECONSIDER'"
-        description: Pre-auths in the reconsideration flow after a denial.
-
-      - name: preauth_waiting_for_insurer_response
-        title: Preauth waiting for Insurer Response
+      - name: is_preauth_pending_insurer_action
+        title: Is Preauth Pending Insurer Action
         sql: "{CUBE}.preauth_status IN ('SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER')"
-        description: >
-          Awaiting the insurer's response — anything submitted (initial,
-          enhancement, ADR reply, or reconsideration) but not yet decided. Also
-          matches "pending".
-
-      - name: preauth_waiting_for_additional_document_submission
-        title: Preauth waiting for Additional Document Submission
-        sql: "{CUBE}.preauth_status = 'ADR_NMI'"
-        description: >
-          Insurer raised an ADR / query (Need More Information) — the hospital
-          must supply additional documents/details before it can proceed.
-
-      - name: preauth_waiting_for_hospital_response
-        title: Preauth waiting for Hospital Response
-        sql: "{CUBE}.preauth_status IN ('ADR_NMI', 'DENIED', 'ENHANCEMENT_DENIED')"
-        description: Needs hospital action — an open query or a rejection to respond to.
-
-      - name: fully_approved_preauths
-        title: Fully Approved Preauths
-        sql: "{CUBE}.preauth_approved_amount IS NOT NULL AND {CUBE}.preauth_raised_amount IS NOT NULL AND {CUBE}.preauth_approved_amount >= {CUBE}.preauth_raised_amount"
-        description: Approved amount covers the full requested amount (approved >= raised).
-
-      - name: partially_approved_preauths
-        title: Partially Approved Preauths
-        sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_raised_amount IS NOT NULL AND {CUBE}.preauth_approved_amount < {CUBE}.preauth_raised_amount"
-        description: Approved for some money but less than requested (0 < approved < raised).
-
-      - name: preauths_with_approved_amount
-        title: Preauths with Approved Amount
-        sql: "{CUBE}.preauth_approved_amount IS NOT NULL AND {CUBE}.preauth_approved_amount > 0"
-        description: Any form of approval — a non-zero approved amount on record, regardless of status.
-
-      - name: preauths_without_approved_amount
-        title: Preauths without Approved Amount
-        sql: "{CUBE}.preauth_approved_amount IS NULL"
-        description: No approved amount recorded yet.
-
-      - name: enhancement_approved_preauths
-        title: Enhancement Approved Preauths
-        sql: "{CUBE}.preauth_status = 'ENHANCEMENT_APPROVED'"
-        description: Enhancement (top-up) requests that were approved — a workflow marker.
-
-      - name: denied_preauths
-        title: Denied Preauths
-        sql: "{CUBE}.preauth_status IN ('DENIED', 'ENHANCEMENT_DENIED')"
-        description: Rejected pre-auths (initial denial or enhancement denial).
-
-      - name: cancelled_preauths
-        title: Cancelled Preauths
-        sql: "{CUBE}.preauth_status = 'CANCELLED'"
-        description: Cancelled pre-auths.
-
-      # --- Value -------------------------------------------------------------
-      - name: preauths_with_high_raised_amount
-        title: Preauths with High Raised Amount
-        sql: "{CUBE}.preauth_raised_amount >= 100000"
-        description: Big-ticket pre-auths (requested amount >= INR 1,00,000).
-
-      # --- Time-based (relative, on created_at) -----------------------------
-      # Convenience shortcuts for common relative ranges. For arbitrary/explicit
-      # ranges, prefer the created_at timeDimension with a dateRange instead.
-      - name: preauth_created_today
-        title: Preauth Created Today
-        sql: "{CUBE}.created_at >= date_trunc('day', now())"
-        description: Pre-auths created today.
-
-      - name: preauth_created_this_week
-        title: Preauth Created This Week
-        sql: "{CUBE}.created_at >= date_trunc('week', now())"
-        description: Pre-auths created since the start of the current week (Mon).
-
-      - name: preauth_created_this_month
-        title: Preauth Created This Month
-        sql: "{CUBE}.created_at >= date_trunc('month', now())"
-        description: Pre-auths created since the start of the current month.
-
-      - name: preauth_created_this_year
-        title: Preauth Created This Year
-        sql: "{CUBE}.created_at >= date_trunc('year', now())"
-        description: Pre-auths created since the start of the current year (year to date).
-
-      - name: preauth_created_in_last_7_days
-        title: Preauth Created in Last 7 Days
-        sql: "{CUBE}.created_at >= now() - interval '7 days'"
-        description: Pre-auths created in the last 7 days.
-
-      - name: preauth_created_in_last_30_days
-        title: Preauth Created in Last 30 Days
-        sql: "{CUBE}.created_at >= now() - interval '30 days'"
-        description: Pre-auths created in the last 30 days.
-
-      - name: preauth_created_in_last_90_days
-        title: Preauth Created in Last 90 Days
-        sql: "{CUBE}.created_at >= now() - interval '90 days'"
-        description: Pre-auths created in the last 90 days.
-
+        description: "Filter for pre-auths waiting on the insurer to make a decision or reply."
+        
+      - name: is_preauth_pending_hospital_action
+        title: Is Preauth Pending Hospital Action
+        sql: "{CUBE}.preauth_status IN ('DRAFT', 'ADR_NMI')"
+        description: "Filter for pre-auths waiting on the hospital staff (e.g., drafts or responding to a query/NMI)."
+      
+    # -------------------------------------------------------------
+    # MEASURES (The Math for the SELECT clause)
+    # -------------------------------------------------------------
     measures:
-      - name: total_preauth_created_count
-        title: Total Preauth Created Count
+      # --- VOLUMES (Counts) ---
+      - name: total_preauth_count
+        title: Total Pre-Auth Count
         type: count
-        description: Number of pre-auth requests.
+        description: "The total volume or count of all pre-auth requests."
 
-      - name: preauth_total_unapproved_amount
-        title: Preauth Total Unapproved Amount
-        sql: "({CUBE}.preauth_raised_amount - {CUBE}.preauth_approved_amount)"
+      - name: financially_approved_preauth_count
+        title: Financially Approved Preauth Count
+        type: count
+        filters:
+          - sql: "{CUBE}.preauth_approved_amount > 0"
+        description: "Count of pre-auths that successfully received an approved amount greater than 0."
+
+      - name: preauth_denied_count
+        title: Preauth Denied Count
+        type: count
+        filters:
+          - sql: "{CUBE}.preauth_status ILIKE '%DENIED%'"
+        description: "Count of pre-auths that were denied."
+
+      # --- FINANCIALS (Sums & Averages) ---
+      - name: total_preauth_raised_amount
+        title: Total preauth Raised Amount
+        sql: preauth_raised_amount
         type: sum
-        filters:
-          - sql: "{CUBE}.preauth_approved_amount IS NOT NULL AND {CUBE}.preauth_raised_amount > {CUBE}.preauth_approved_amount"
-        description: Total unapproved gap (raised minus approved) across shortfall pre-auths, in INR.
+        format: currency
+        description: "The total requested/raised monetary amount for pre-auths."
 
-      - name: approved_preauths_count
-        title: Approved Preauths Count
-        type: count
-        filters:
-          - sql: "{CUBE}.preauth_approved_amount IS NOT NULL AND {CUBE}.preauth_approved_amount > 0"
-        description: >
-          Number of pre-auths that have a non-zero approved amount on record
-          (i.e. actually approved for some money, regardless of the current
-          workflow status).
+      - name: total_preauth_approved_amount
+        title: Total preauth Approved Amount
+        sql: preauth_approved_amount
+        type: sum
+        format: currency
+        description: "The total monetary amount successfully approved by insurers."
 
-      - name: insurer_side_action_needed_count
-        title: Insurer Side Action Needed Count
+      - name: average_preauth_approved_amount
+        title: Average Preauth Approved Amount
+        sql: preauth_approved_amount
+        type: avg
+        format: currency
+        filters:
+          - sql: "{CUBE}.preauth_approved_amount > 0" # Only average the ones that got approved!
+        description: "The average money approved per successful pre-auth."
+
+      # --- THE SHORTFALL CALCULATION (The hidden gap) ---
+      - name: total_preauth_shortfall_amount
+        title: Total Preauth Shortfall Amount
+        sql: "{CUBE}.preauth_raised_amount - {CUBE}.preauth_approved_amount"
+        type: sum
+        format: currency
+        filters:
+          # Critical: Only calculate shortfall on claims that actually got a decision!
+          - sql: "{CUBE}.preauth_approved_amount > 0 AND {CUBE}.preauth_raised_amount > {CUBE}.preauth_approved_amount"
+        description: "The total monetary gap or loss (deduction) between what the hospital raised and what the insurer approved on partially approved cases."
+
+      # --- COMPLEX RATIOS ---
+      - name: preauth_financial_approval_rate
+        title: Preauth Financial Approval Rate
+        sql: "SUM({CUBE}.preauth_approved_amount) / NULLIF(SUM({CUBE}.preauth_raised_amount), 0)"
+        type: number
+        format: percent
+        description: "The percentage of requested money that actually gets approved (Total Approved Amount divided by Total Raised Amount)."
+      
+      - name: pending_insurer_preauth_count
+        title: Pending Insurer Preauth Count
         type: count
         filters:
           - sql: "{CUBE}.preauth_status IN ('SUBMITTED', 'ENHANCE_SUBMITTED', 'ADR_SUBMITTED', 'RECONSIDER')"
-        description: Number of pre-auths awaiting an insurer decision.
+        description: "The number of pre-auths currently sitting with the insurer awaiting a decision."
 
-      - name: denied_count
-        title: Denied Count
+      - name: pending_hospital_preauth_count
+        title: Pending Hospital Preauth Count
         type: count
         filters:
-          - sql: "{CUBE}.preauth_status IN ('DENIED', 'ENHANCEMENT_DENIED')"
-        description: Number of denied pre-auth requests.
-
-      - name: hospital_side_action_needed_count
-        title: Hospital Side Action Needed Count
-        type: count
-        filters:
-          - sql: "{CUBE}.preauth_status IN ('ADR_NMI', 'DENIED', 'ENHANCEMENT_DENIED')"
-        description: Number of pre-auths needing hospital action (open query or rejection).
-
-      - name: total_preauth_raised_amount
-        title: Total Preauth Raised Amount
-        sql: preauth_raised_amount
-        type: sum
-        description: Total requested (raised) pre-auth amount, in INR.
-
-      - name: total_preauth_approved_amount
-        title: Total Preauth Approved Amount
-        sql: preauth_approved_amount
-        type: sum
-        description: Total approved pre-auth amount, in INR.
-
-      - name: avg_preauth_raised_amount
-        title: Avg Preauth Raised Amount
-        sql: preauth_raised_amount
-        type: avg
-        description: Average requested pre-auth amount per request, in INR.
-
-      - name: avg_preauth_approved_amount
-        title: Avg Preauth Approved Amount
-        sql: preauth_approved_amount
-        type: avg
-        description: Average approved pre-auth amount per request, in INR.
-
-      - name: highest_preauth_amount_raised
-        title: Highest Preauth Raised Amount
-        sql: preauth_raised_amount
-        type: max
-        description: Highest single requested (raised) pre-auth amount, in INR.
-
-      - name: highest_preauth_amount_approved
-        title: Highest Preauth Approved Amount
-        sql: preauth_approved_amount
-        type: max
-        description: Highest single approved pre-auth amount, in INR.
+          - sql: "{CUBE}.preauth_status IN ('DRAFT', 'ADR_NMI')"
+        description: "The number of pre-auths currently stuck waiting for hospital staff to take action."

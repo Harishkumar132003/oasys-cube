@@ -15,9 +15,12 @@ views:
           - patient_age_in_years
           - patient_occupation
           - patient_corporate_name
-          - patient_policy_number
-          - patient_has_other_insurance
-          - patient_has_family_physician
+          - policy_number
+          - has_other_insurance
+          - has_family_physician
+          - average_patient_age
+          - unique_patient_count
+          - total_patient_count
 
       # Hospitalization (the case / anchor)
       - join_path: hospitalization
@@ -33,47 +36,68 @@ views:
       # Pre-auth
       - join_path: hospitalization.pre_auth
         includes:
-          - preauth_current_status
-          - total_preauth_created_count
-          - approved_preauths_count
-          - denied_count
           - total_preauth_raised_amount
           - total_preauth_approved_amount
-          - preauth_total_unapproved_amount
-          - avg_preauth_approved_amount
-          - highest_preauth_amount_approved
+          - total_preauth_shortfall_amount
+          - average_preauth_approved_amount
+          - total_preauth_count
+          - financially_approved_preauth_count
+          - pre_auth_raised_at
+          - pre_auth_current_status
+          - is_preauth_pending_insurer_action
+          - is_preauth_pending_hospital_action
+          - is_preauth_denied
+          - preauth_denied_count
+          - pending_insurer_preauth_count
+          - pending_hospital_preauth_count
+          - is_preauth_financially_approved
+          - is_preauth_partially_approved
+          - raw_preauth_approved_amount
+          - raw_preauth_raised_amount
 
       # Claim
       - join_path: hospitalization.claims
-        includes:
+        includes: 
           - claim_current_status
-          - claim_submitted_at
+          - claim_created_at
           - claim_processed_at
-          - total_claim_raised_count
-          - claims_approved_count
-          - denied_claims_count
+          - financially_approved_claim_count
+          - pending_insurer_claim_count
+          - denied_claim_count
+          - pending_hospital_action_claim_count
           - total_claim_raised_amount
           - total_claim_approved_amount
-          - avg_claim_approved_amount
-          - max_claim_approved_amount
-          - total_unapproved_claim_amount
+          - average_claim_approved_amount
+          - total_claim_shortfall_amount
+          - claim_financial_approval_rate
+          - total_claim_count
+          - is_claim_pending_insurer
+          - is_claim_pending_hospital
+          - raw_claim_raised_amount
+          - raw_claim_approved_amount
+          - converted_to_claim_count
 
       # Settlement (money actually paid)
       - join_path: hospitalization.settlement_item
         includes:
-          - settlement_count
+          - is_fully_settled
+          - raw_settled_amount
+          - raw_disallowance_amount
+          - average_settled_amount
           - total_settled_amount
-          - total_disallowance_in_settlement
-          - avg_settled_amount_in_settlement
+          - settlement_date
+          - total_disallowance_amount
+          - settlement_claim_number
+          - settlement_disallowance_reason
 
       # Settlement batch (remittance details)
       - join_path: hospitalization.settlement_item.settlement_batch
         includes:
-          - payment_mode
-          - utr_number
+          - total_batch_count
+          - average_batch_settlement_amount
+          - raw_total_settlement_amount_in_batch
           - settlement_number
-          - settlement_date
-          - total_settlement_amount
+          - batch_settlement_date
 
       # Provider + hospital
       - join_path: hospitalization.policy_provider_configs
