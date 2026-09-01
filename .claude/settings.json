@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s -m 5 http://localhost:6333/collections)",
+      "Bash(curl -s -m 5 http://localhost:6334/)",
+      "Bash(curl -s -m5 -X POST \"http://localhost:6333/collections/cube_metadata_openai/points/scroll\" -H 'Content-Type: application/json' -d '{\"limit\":3,\"with_payload\":true,\"with_vector\":false}')",
+      "Bash(python3 -m json.tool)",
+      "Bash(curl -s -m5 -X POST \"http://localhost:6333/collections/cube_metadata_openai/points/scroll\" -H 'Content-Type: application/json' -d '{\"limit\":500,\"with_payload\":true,\"with_vector\":false}')",
+      "Bash(python3 -c ' *)",
+      "Bash(curl -s -m10 http://localhost:4000/cubejs-api/v1/meta)",
+      "Bash(curl -s -m10 -X POST \"http://localhost:6333/collections/cube_metadata_openai/points/scroll\" -H 'Content-Type: application/json' -d '{\"limit\":2000,\"with_payload\":true,\"with_vector\":false}')",
+      "Bash(curl -s -m5 http://localhost:6333/)",
+      "Bash(curl -s -m5 -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:6333/collections)"
+    ]
+  }
+}

@@ -1,0 +1,155 @@
+views:
+  - name: master_hospital_360
+    description: >
+      Master 360-degree View for the AI Agent covering 100% of hospital insurance analytical scenarios.
+      Combines patient demographics, hospitalization cases, pre-auth approvals, claims processing,
+      pre-auth status history, claim status history, settlement remittances, disallowance reasons,
+      case email correspondence logs, and provider configs into one comprehensive schema.
+    cubes:
+      # Patient details
+      - join_path: hospitalization.patient_personal_detail
+        includes:
+          - patient_name
+          - patient_gender
+          - patient_age_in_years
+          - patient_occupation
+          - patient_corporate_name
+          - policy_number
+          - has_other_insurance
+          - has_family_physician
+          - average_patient_age
+          - unique_patient_count
+          - total_patient_count
+
+      # Hospitalization Case Anchor
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+          - cancelled_preauth_count
+
+      # Pre-Authorization Stage
+      - join_path: hospitalization.pre_auth
+        includes:
+          - total_preauth_raised_amount
+          - total_preauth_approved_amount
+          - total_preauth_shortfall_amount
+          - average_preauth_approved_amount
+          - total_preauth_count
+          - financially_approved_preauth_count
+          - pre_auth_raised_at
+          - pre_auth_current_status
+          - is_preauth_pending_insurer_action
+          - is_preauth_pending_hospital_action
+          - is_preauth_denied
+          - preauth_denied_count
+          - pending_insurer_preauth_count
+          - pending_hospital_preauth_count
+          - is_preauth_financially_approved
+          - is_preauth_partially_approved
+          - raw_preauth_approved_amount
+          - raw_preauth_raised_amount
+
+      # Pre-Auth Status History & SLA Tracking
+      - join_path: hospitalization.preauth_status_tracking
+        includes:
+          - preauth_remark_text
+          - preauth_document_link
+          - preauth_is_query_raised_event
+          - preauth_enhancement_raised_count
+          - preauth_queries_received_count
+          - preauth_from_status
+          - preauth_to_status
+          - preauth_average_transition_tat_hours
+          - preauth_average_transition_tat_days
+          - preauth_is_tat_sla_breached
+          - preauth_raw_transition_tat_hours
+          - preauth_raw_transition_tat_days
+
+      # Claims Processing Stage
+      - join_path: hospitalization.claims
+        includes: 
+          - claim_current_status
+          - claim_created_at
+          - claim_processed_at
+          - financially_approved_claim_count
+          - pending_insurer_claim_count
+          - denied_claim_count
+          - pending_hospital_action_claim_count
+          - total_claim_raised_amount
+          - total_claim_approved_amount
+          - average_claim_approved_amount
+          - total_claim_shortfall_amount
+          - claim_financial_approval_rate
+          - total_claim_count
+          - is_claim_pending_insurer
+          - is_claim_pending_hospital
+          - raw_claim_raised_amount
+          - raw_claim_approved_amount
+          - converted_to_claim_count
+          - is_claim_unprocessed
+
+      # Claim Status History & SLA Tracking
+      - join_path: hospitalization.claim_status_tracking
+        includes:
+          - claim_remark_text
+          - claim_document_link
+          - claim_is_query_raised_event
+          - claim_queries_received_count
+          - claim_from_status
+          - claim_to_status
+          - claim_average_transition_tat_hours
+          - claim_average_transition_tat_days
+          - claim_is_tat_sla_breached
+          - claim_raw_transition_tat_hours
+          - claim_raw_transition_tat_days
+
+      # Settlement Line Items
+      - join_path: hospitalization.settlement_item
+        includes:
+          - is_fully_settled
+          - raw_settled_amount
+          - raw_disallowance_amount
+          - average_settled_amount
+          - total_settled_amount
+          - settlement_date
+          - total_disallowance_amount
+          - settlement_claim_number
+          - settlement_disallowance_reason
+
+      # Settlement Batch & Remittances
+      - join_path: hospitalization.settlement_item.settlement_batch
+        includes:
+          - total_batch_count
+          - average_batch_settlement_amount
+          - raw_total_settlement_amount_in_batch
+          - settlement_number
+          - batch_settlement_date
+
+      # Case Email Correspondence Logs
+      - join_path: hospitalization.claim_case_emails
+        includes:
+          - subject
+          - from_email
+          - to_email
+          - email_type
+          - direction
+          - ai_summary
+          - ai_denial_reason
+          - ai_query_details
+          - email_date
+          - count
+
+      # Insurance Provider & Hospital Configs
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+          - policy_provider_onboarded_status
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

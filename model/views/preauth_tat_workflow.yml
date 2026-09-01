@@ -1,0 +1,53 @@
+views:
+  - name: preauth_tat_workflow
+    description: >
+      Pre-Auth Operations, SLA & Query Tracking View. Dedicated view for insurance managers tracking
+      pre-auth approval turnaround times (TAT), query/ADR resolution cycles, enhancement count requests,
+      and SLA breach metrics.
+    cubes:
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+
+      - join_path: hospitalization.pre_auth
+        includes:
+          - pre_auth_current_status
+          - pre_auth_raised_at
+          - total_preauth_raised_amount
+          - total_preauth_approved_amount
+          - total_preauth_shortfall_amount
+          - total_preauth_count
+          - preauth_denied_count
+          - pending_insurer_preauth_count
+          - pending_hospital_preauth_count
+          - financially_approved_preauth_count
+          - is_preauth_pending_insurer_action
+          - is_preauth_pending_hospital_action
+
+      - join_path: hospitalization.preauth_status_tracking
+        includes:
+          - preauth_remark_text
+          - preauth_document_link
+          - preauth_is_query_raised_event
+          - preauth_enhancement_raised_count
+          - preauth_queries_received_count
+          - preauth_from_status
+          - preauth_to_status
+          - preauth_average_transition_tat_hours
+          - preauth_average_transition_tat_days
+          - preauth_is_tat_sla_breached
+          - preauth_raw_transition_tat_hours
+          - preauth_raw_transition_tat_days
+
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

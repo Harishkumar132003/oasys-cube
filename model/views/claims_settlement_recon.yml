@@ -1,0 +1,65 @@
+views:
+  - name: claims_settlement_recon
+    description: >
+      Financial, Disallowance & Remittance Reconciliation View. Specialized view for hospital billing
+      and finance teams reconciling claimed amounts vs approved amounts vs actual bank settlements,
+      disallowance reasons, UTR remittance numbers, and settlement batch dates.
+    cubes:
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+
+      - join_path: hospitalization.claims
+        includes:
+          - claim_current_status
+          - claim_created_at
+          - claim_processed_at
+          - total_claim_raised_amount
+          - total_claim_approved_amount
+          - average_claim_approved_amount
+          - total_claim_shortfall_amount
+          - claim_financial_approval_rate
+          - total_claim_count
+          - financially_approved_claim_count
+          - denied_claim_count
+          - raw_claim_raised_amount
+          - raw_claim_approved_amount
+
+      - join_path: hospitalization.settlement_item
+        includes:
+          - is_fully_settled
+          - raw_settled_amount
+          - raw_disallowance_amount
+          - average_settled_amount
+          - total_settled_amount
+          - settlement_date
+          - total_disallowance_amount
+          - settlement_claim_number
+          - settlement_disallowance_reason
+
+      - join_path: hospitalization.settlement_item.settlement_batch
+        includes:
+          - total_batch_count
+          - average_batch_settlement_amount
+          - raw_total_settlement_amount_in_batch
+          - settlement_number
+          - batch_settlement_date
+
+      - join_path: hospitalization.patient_personal_detail
+        includes:
+          - patient_name
+          - policy_number
+          - patient_corporate_name
+
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

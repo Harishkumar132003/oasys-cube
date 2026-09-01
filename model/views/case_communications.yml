@@ -1,0 +1,45 @@
+views:
+  - name: case_communications
+    description: >
+      Email & TPA Correspondence Log View. Dedicated view for searching email logs, subject lines,
+      insurer response summary, query details, and document attachments for patient cases.
+    cubes:
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+
+      - join_path: hospitalization.claim_case_emails
+        includes:
+          - subject
+          - from_email
+          - to_email
+          - email_type
+          - direction
+          - body
+          - ai_summary
+          - ai_denial_reason
+          - ai_query_details
+          - ai_documents_requested
+          - ai_documents_list
+          - is_read
+          - email_date
+          - created_at
+          - count
+
+      - join_path: hospitalization.patient_personal_detail
+        includes:
+          - patient_name
+          - policy_number
+
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name

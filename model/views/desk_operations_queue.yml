@@ -1,0 +1,61 @@
+views:
+  - name: desk_operations_queue
+    description: >
+      Live Desk & Active Patient Workqueue View. Real-time operational view for TPA desk executives
+      handling daily walk-ins, admissions, and discharge pre-auth clearances. Combines patient identity,
+      hospitalization case status, pre-auth approvals, and claim readiness.
+    cubes:
+      # Patient details
+      - join_path: hospitalization.patient_personal_detail
+        includes:
+          - patient_name
+          - patient_gender
+          - patient_age_in_years
+          - patient_corporate_name
+          - policy_number
+          - total_patient_count
+
+      # Hospitalization Case Anchor
+      - join_path: hospitalization
+        includes:
+          - uhid
+          - claim_number
+          - case_current_stage
+          - case_current_status
+          - case_created_at
+          - hospital_id
+          - cancelled_preauth_count
+
+      # Pre-auth stage status and numbers
+      - join_path: hospitalization.pre_auth
+        includes:
+          - total_preauth_raised_amount
+          - total_preauth_approved_amount
+          - total_preauth_shortfall_amount
+          - pre_auth_current_status
+          - pre_auth_raised_at
+          - is_preauth_pending_insurer_action
+          - is_preauth_pending_hospital_action
+          - is_preauth_denied
+          - is_preauth_financially_approved
+          - total_preauth_count
+
+      # Claims stage quick status
+      - join_path: hospitalization.claims
+        includes:
+          - claim_current_status
+          - claim_created_at
+          - is_claim_pending_insurer
+          - is_claim_pending_hospital
+          - total_claim_raised_amount
+          - total_claim_approved_amount
+          - total_claim_count
+
+      # Provider & Hospital details
+      - join_path: hospitalization.policy_provider_configs
+        includes:
+          - policy_provider_name
+          - policy_provider_tpa_name
+      - join_path: hospitalization.hospitals
+        includes:
+          - name
